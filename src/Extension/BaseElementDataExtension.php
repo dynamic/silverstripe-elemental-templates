@@ -9,7 +9,6 @@ use SilverStripe\Security\Member;
 use SilverStripe\Security\Security;
 use SilverStripe\Control\Controller;
 use SilverStripe\Core\Config\Config;
-use SilverStripe\Dev\Deprecation;
 use SilverStripe\Core\Injector\Injector;
 use Dynamic\ElementalTemplates\Models\Template;
 use SilverStripe\CMS\Controllers\CMSPageEditController;
@@ -22,22 +21,6 @@ use Dynamic\ElementalTemplates\Service\FixtureDataService;
  */
 class BaseElementDataExtension extends Extension
 {
-    /**
-     * @deprecated 3.2.0 No longer read. The skip state lives on the element itself (dynamic data
-     *             "SkipTemplatePopulate"), because SilverStripe shares one extension instance per
-     *             process and a flag stored here leaked to every later write. Removed in 4.0.0.
-     */
-    protected bool $skipPopulateData = false;
-
-    /**
-     * Ensures populateElementData runs only once per element instance.
-     *
-     * @deprecated 3.2.0 No longer read. Populating once per element is now tracked with the
-     *             "SkipTemplatePopulate" dynamic data on the element, so the flag no longer leaks
-     *             across writes. Removed in 4.0.0.
-     */
-    protected bool $hasRunPopulateElementData = false;
-
     /**
      * @var string|null Path to the fixtures YAML file.
      * @config
@@ -52,23 +35,6 @@ class BaseElementDataExtension extends Extension
     public function setSkipPopulateData(bool $skip): void
     {
         $this->getOwner()->setDynamicData('SkipTemplatePopulate', $skip);
-    }
-
-    /**
-     * The flag was never read. SilverStripe shares one extension instance per process, so a flag
-     * stored here would apply to every later write. TemplateElementDuplicator sets AvailableGlobally
-     * on the copy directly. This method does nothing.
-     *
-     * @deprecated 3.1.0 Will be removed without equivalent functionality to replace it in a future major release.
-     */
-    public function setResetAvailableGlobally(bool $reset): void
-    {
-        Deprecation::notice(
-            '3.1.0',
-            'BaseElementDataExtension::setResetAvailableGlobally() does nothing and will be removed without'
-            . ' equivalent functionality to replace it in a future major release.',
-            Deprecation::SCOPE_GLOBAL
-        );
     }
 
     /**

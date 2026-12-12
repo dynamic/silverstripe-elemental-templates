@@ -94,23 +94,42 @@ In both cases the template's Elemental blocks are duplicated onto the page.
 
 ## Populating Template Elements
 
-The module supports pre-populating Elemental blocks with default values. This is configurable via YAML and supports database fields and relationships.
-
-### Example YAML Configuration
+A block added to a template can start with placeholder content. Point
+`BaseElementDataExtension.fixtures` at a YAML file, relative to the project root or absolute:
 
 ```yaml
-Dynamic\ElementalTemplates\Models\Template:
-  populate:
-    DNADesign\Elemental\Models\ElementContent:
-      Title: "Default Title"
-      Content: "<p>Default content</p>"
+Dynamic\ElementalTemplates\Extension\BaseElementDataExtension:
+  fixtures: 'app/_config/template-fixtures.yml'
 ```
 
-**Note:** The `$populate` static configuration is checked on the `Template` class to determine whether default values should be applied when duplicating elements from a template.
+The file is keyed by element class, then by an identifier. Each entry sets database fields and
+can create `has_one`, `has_many` and `many_many` related records. An image is created from
+`PopulateFileFrom` (a project-relative path or a URL) and saved to `Filename`:
 
-## Roadmap
+```yaml
+DNADesign\Elemental\Models\ElementContent:
+  ExampleContentBlock:
+    Title: 'Default Title'
+    HTML: '<p>Default content</p>'
+```
 
-We recognize that the current implementation only supports configuring population definitions for database fields. Expanding this functionality to include other types of data is a priority, and we are actively working on adding this feature to enhance the module's flexibility and usability.
+Placeholder content is written only when a new block is created inside a template. Existing
+blocks are never rewritten, and blocks duplicated from a template onto a page keep the
+template's own content.
+
+## Upgrading to 4.0
+
+4.0.0 removes the second populate path and the API deprecated in 3.1.0 and 3.2.0:
+
+| Removed | Replacement |
+| --- | --- |
+| `SkeletonElementsPopulateTask` (`dev/tasks/SkeletonElementsPopulateTask`) | None. `BaseElementDataExtension.fixtures` fills new template blocks; there is no task that rewrites existing blocks. |
+| `Template.populate` config | `BaseElementDataExtension.fixtures` (see [Populating Template Elements](#populating-template-elements)). |
+| `BaseElementDataExtension::setResetAvailableGlobally()` | None. It did nothing; elements in a template are always saved with `AvailableGlobally` off. |
+| `BaseElementDataExtension::$skipPopulateData` and `$hasRunPopulateElementData` (protected) | `setSkipPopulateData()`, which stores the flag on the element as `SkipTemplatePopulate` dynamic data. |
+
+Move any `Template.populate` entries into a fixtures file, and remove calls to the task and to
+`setResetAvailableGlobally()`.
 
 ## Logging and Debugging
 
