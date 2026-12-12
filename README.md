@@ -72,6 +72,16 @@ flat list with no headings.
    - **Elements**: Add Elemental blocks to the template.
 4. Save the template. Use **Capture Preview Image** to generate a thumbnail for the pickers.
 
+### Previewing a Template
+
+**Preview Template**, **Capture Preview Image** and the picker's Preview button open the template's
+draft (`?stage=Stage`), so an unpublished template, or unpublished changes, can be previewed. Reading
+the draft needs a draft-viewing permission: a template editor needs one of `CMS_ACCESS_CMSMain`,
+`CMS_ACCESS_LeftAndMain` or `VIEW_DRAFT_CONTENT` (administrators have all of them). A member with only
+the Elemental Templates section (`CMS_ACCESS_TemplateAdmin`) is refused the draft preview.
+
+`Template::getPreviewLink()` and `Link()` have no stage parameter, and read the published template.
+
 ### Creating a Page from a Template
 
 Two entry points:
