@@ -154,8 +154,27 @@
         overlay.appendChild(modal);
         document.body.appendChild(overlay);
 
-        // Enable capture button when iframe loads
+        const loadErrorMessage = 'Preview could not be loaded; you may need permission to view draft content';
+
+        // The preview's content container, or null when the iframe holds anything else
+        // (a 403, a login page or an error), which must never be uploaded as the thumbnail.
+        function getPreviewContent() {
+            try {
+                const iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
+                return iframeDoc ? iframeDoc.querySelector('.template-preview-container') : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        // Enable capture button only when the iframe loaded the template preview
         iframe.onload = function () {
+            if (!getPreviewContent()) {
+                captureBtn.disabled = true;
+                statusText.textContent = loadErrorMessage;
+                statusText.style.color = '#dc3545';
+                return;
+            }
             captureBtn.disabled = false;
             statusText.textContent = 'Ready to capture';
         };
@@ -179,9 +198,13 @@
             try {
                 await loadHtml2Canvas();
 
-                // Access iframe content
-                const iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
-                const content = iframeDoc.querySelector('.template-preview-container') || iframeDoc.body;
+                // Access iframe content; never fall back to the whole document
+                const content = getPreviewContent();
+                if (!content) {
+                    statusText.textContent = loadErrorMessage;
+                    statusText.style.color = '#dc3545';
+                    return;
+                }
 
                 // Capture with html2canvas at desktop width
                 const canvas = await html2canvas(content, {

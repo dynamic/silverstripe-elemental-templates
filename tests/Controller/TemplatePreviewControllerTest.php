@@ -238,8 +238,25 @@ class TemplatePreviewControllerTest extends FunctionalTest
 
         $response = $this->get('template-preview/' . $template->ID . '?content_only=1&stage=Stage');
 
-        $this->assertNotEquals(200, $response->getStatusCode());
+        // Versioned refuses the draft stage to a visitor by redirecting to the login form.
+        $this->assertEquals(302, $response->getStatusCode());
+        $this->assertStringContainsString('Security/login', (string) $response->getHeader('Location'));
         $this->assertStringNotContainsString(self::DRAFT_BLOCK_TEXT, (string) $response->getBody());
+    }
+
+    public function testTemplateOnlyEditorIsRefusedTheDraftStageOfAPublishedTemplate()
+    {
+        // Documented: previewing from the CMS needs a draft-viewing permission, which the
+        // Elemental Templates section alone does not grant (Versioned.non_live_permissions).
+        $template = $this->makeTemplate('Published Template', \Page::class);
+        $this->logOut();
+        $this->logInWithPermission(['CMS_ACCESS_TemplateAdmin', 'ELEMENTAL_TEMPLATE_EDIT']);
+        $this->autoFollowRedirection = false;
+
+        $response = $this->get('template-preview/' . $template->ID . '?content_only=1&stage=Stage');
+
+        $this->assertEquals(403, $response->getStatusCode());
+        $this->assertStringNotContainsString('Published Template', (string) $response->getBody());
     }
 
     public function testPreviewActionReadsTheDraftStage()
