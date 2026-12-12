@@ -645,16 +645,21 @@ class Template extends DataObject implements PermissionProvider
     {
         $actions = parent::getCMSActions();
 
+        // CMS-side previews read the draft stage, so an unpublished template (or unpublished
+        // changes) can be previewed. Reading Stage needs a draft-viewing permission
+        // (Versioned.non_live_permissions); the emitted getPreviewLink() stays stage-less.
+        $previewUrl = Controller::join_links($this->getPreviewLink(), '?stage=Stage');
+
         // Add a custom CMS action for previewing the template
         $actions->push(
             CustomAction::create('PreviewTemplate', 'Preview Template')
                 ->setUseButtonTag(true)
-                ->setAttribute('onclick', "window.open('{$this->getPreviewLink()}', '_blank')")
+                ->setAttribute('onclick', "window.open('{$previewUrl}', '_blank')")
         );
 
         // Add screenshot capture button (only for saved templates with elements)
         if ($this->exists() && $this->Elements()->exists() && $this->Elements()->Elements()->count() > 0) {
-            $contentOnlyUrl = $this->getPreviewLink() . '?content_only=1';
+            $contentOnlyUrl = Controller::join_links($this->getContentOnlyPreviewLink(), '?stage=Stage');
             $templateID = $this->ID;
             $securityToken = \SilverStripe\Security\SecurityToken::getSecurityID();
 
