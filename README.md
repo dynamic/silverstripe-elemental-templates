@@ -108,6 +108,17 @@ Dynamic\ElementalTemplates\Models\Template:
 
 **Note:** The `$populate` static configuration is checked on the `Template` class to determine whether default values should be applied when duplicating elements from a template.
 
+## Deprecations
+
+### 3.3.1: `BaseElementDataExtension::updateCan*()`
+
+`BaseElementDataExtension::updateCanCreate()`, `updateCanEdit()` and `updateCanDelete()` are
+deprecated in 3.3.1 and will be removed in 4.0.0. No `updateCan*` extension point exists in the
+framework, cms or elemental: `BaseElement::can*()` runs `extend('canCreate')` (and `canEdit`,
+`canDelete`), so these hooks are never dispatched on SS6. No replacement hook is provided: block
+permissions already behave correctly, because elemental delegates a block's `canEdit()` and
+`canDelete()` to the owning Template, and creation is gated by the area's `canEdit()`.
+
 ## Roadmap
 
 We recognize that the current implementation only supports configuring population definitions for database fields. Expanding this functionality to include other types of data is a priority, and we are actively working on adding this feature to enhance the module's flexibility and usability.

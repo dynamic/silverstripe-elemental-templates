@@ -10,7 +10,9 @@ use Dynamic\ElementalTemplates\Models\Template;
 use Dynamic\ElementalTemplates\Service\TemplateElementDuplicator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SilverStripe\Core\Config\Config;
+use SilverStripe\Dev\Deprecation;
 use SilverStripe\Dev\SapphireTest;
+use SilverStripe\Security\Member;
 
 /**
  * AvailableGlobally rules: Template elements are never global, every other element keeps the
@@ -319,6 +321,65 @@ class BaseElementDataExtensionTest extends SapphireTest
             'A new Template block written after duplicates must still be populated'
         );
         $this->assertStringContainsString('Lorem ipsum', $reloaded->HTML);
+    }
+
+    /**
+     * updateCanCreate(), updateCanEdit() and updateCanDelete() are never dispatched on SS6 (no
+     * updateCan* extension point exists in the framework, cms or elemental), but they stay callable
+     * and raise one global deprecation notice each. Deprecation de-duplicates notices by message
+     * text, so each message names its own method; without that, three identical messages would
+     * collapse into one.
+     */
+    public function testDeprecatedUpdateCanHooksRaiseOneNoticeNamingEachMethod(): void
+    {
+        $element = $this->createElement($this->createTemplateArea(), false);
+
+        // A fresh extension instance with an owner, so the method bodies run their existing behaviour
+        $extension = new BaseElementDataExtension();
+        $extension->setOwner($element);
+
+        $member = Member::create();
+        $methods = ['updateCanCreate', 'updateCanEdit', 'updateCanDelete'];
+
+        $notices = [];
+        $wasEnabled = Deprecation::isEnabled();
+        if (!$wasEnabled) {
+            Deprecation::enable();
+        }
+        set_error_handler(function (int $severity, string $message) use (&$notices): bool {
+            if ($severity === E_USER_DEPRECATED) {
+                $notices[] = $message;
+                return true;
+            }
+            return false;
+        });
+
+        try {
+            foreach ($methods as $method) {
+                $result = true;
+                $extension->$method($member, [], $result);
+            }
+
+            // Deprecation buffers notices and only emits them through user_error() here
+            Deprecation::outputNotices();
+
+            foreach ($methods as $method) {
+                $matching = array_values(array_filter(
+                    $notices,
+                    fn (string $notice): bool => str_contains($notice, "BaseElementDataExtension::{$method}()")
+                ));
+                $this->assertCount(
+                    1,
+                    $matching,
+                    "{$method}() must raise exactly one deprecation notice naming it"
+                );
+            }
+        } finally {
+            restore_error_handler();
+            if (!$wasEnabled) {
+                Deprecation::disable();
+            }
+        }
     }
 
     /**
