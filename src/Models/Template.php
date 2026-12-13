@@ -456,9 +456,10 @@ class Template extends DataObject implements PermissionProvider
             $fullUrl = $this->LayoutImage()->getURL();
 
             if ($thumbnail) {
-                $thumbnailUrl = $thumbnail->getURL();
-                // HTML context for the alt/aria-label attributes ...
-                $title = htmlspecialchars($this->Title, ENT_QUOTES, 'UTF-8');
+                // HTML attribute context for the src, alt and aria-label
+                // attributes (#90) ...
+                $thumbnailUrl = htmlspecialchars($thumbnail->getURL(), ENT_QUOTES, 'UTF-8');
+                $title = htmlspecialchars((string)$this->Title, ENT_QUOTES, 'UTF-8');
                 // ... and JavaScript-in-an-HTML-attribute context for the values
                 // interpolated into the inline script (#37).
                 $titleJs = self::jsStringLiteralForAttribute($this->Title);
