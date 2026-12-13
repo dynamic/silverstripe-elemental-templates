@@ -456,9 +456,10 @@ class Template extends DataObject implements PermissionProvider
             $fullUrl = $this->LayoutImage()->getURL();
 
             if ($thumbnail) {
-                $thumbnailUrl = $thumbnail->getURL();
-                // HTML context for the alt/aria-label attributes ...
-                $title = htmlspecialchars($this->Title, ENT_QUOTES, 'UTF-8');
+                // HTML attribute context for the src, alt and aria-label
+                // attributes (#90) ...
+                $thumbnailUrl = htmlspecialchars($thumbnail->getURL(), ENT_QUOTES, 'UTF-8');
+                $title = htmlspecialchars((string)$this->Title, ENT_QUOTES, 'UTF-8');
                 // ... and JavaScript-in-an-HTML-attribute context for the values
                 // interpolated into the inline script (#37).
                 $titleJs = self::jsStringLiteralForAttribute($this->Title);
@@ -645,16 +646,21 @@ class Template extends DataObject implements PermissionProvider
     {
         $actions = parent::getCMSActions();
 
+        // CMS-side previews read the draft stage, so an unpublished template (or unpublished
+        // changes) can be previewed. Reading Stage needs a draft-viewing permission
+        // (Versioned.non_live_permissions); the emitted getPreviewLink() stays stage-less.
+        $previewUrl = Controller::join_links($this->getPreviewLink(), '?stage=Stage');
+
         // Add a custom CMS action for previewing the template
         $actions->push(
             CustomAction::create('PreviewTemplate', 'Preview Template')
                 ->setUseButtonTag(true)
-                ->setAttribute('onclick', "window.open('{$this->getPreviewLink()}', '_blank')")
+                ->setAttribute('onclick', "window.open('{$previewUrl}', '_blank')")
         );
 
         // Add screenshot capture button (only for saved templates with elements)
         if ($this->exists() && $this->Elements()->exists() && $this->Elements()->Elements()->count() > 0) {
-            $contentOnlyUrl = $this->getPreviewLink() . '?content_only=1';
+            $contentOnlyUrl = Controller::join_links($this->getContentOnlyPreviewLink(), '?stage=Stage');
             $templateID = $this->ID;
             $securityToken = \SilverStripe\Security\SecurityToken::getSecurityID();
 

@@ -72,6 +72,17 @@ flat list with no headings.
    - **Elements**: Add Elemental blocks to the template.
 4. Save the template. Use **Capture Preview Image** to generate a thumbnail for the pickers.
 
+### Previewing a Template
+
+**Preview Template**, **Capture Preview Image** and the picker's Preview button open the template's
+draft (`?stage=Stage`), so an unpublished template, or unpublished changes, can be previewed. Reading
+the draft needs a draft-viewing permission, so to use any of these previews a template editor needs
+one of `CMS_ACCESS_CMSMain`, `CMS_ACCESS_LeftAndMain` or `VIEW_DRAFT_CONTENT` (administrators have all
+of them). A member with only the Elemental Templates section (`CMS_ACCESS_TemplateAdmin`) gets a 403
+from these buttons, for published templates as well as unpublished ones.
+
+`Template::getPreviewLink()` and `Link()` have no stage parameter, and read the published template.
+
 ### Creating a Page from a Template
 
 Two entry points:
@@ -130,6 +141,17 @@ template's own content.
 
 Move any `Template.populate` entries into a fixtures file, and remove calls to the task and to
 `setResetAvailableGlobally()`.
+
+## Deprecations
+
+### 3.3.1: `BaseElementDataExtension::updateCan*()`
+
+`BaseElementDataExtension::updateCanCreate()`, `updateCanEdit()` and `updateCanDelete()` are
+deprecated in 3.3.1 and will be removed in 4.0.0. No `updateCan*` extension point exists in the
+framework, cms or elemental: `BaseElement::can*()` runs `extend('canCreate')` (and `canEdit`,
+`canDelete`), so these hooks are never dispatched on SS6. No replacement hook is provided: block
+permissions already behave correctly, because elemental delegates a block's `canEdit()` and
+`canDelete()` to the owning Template, and creation is gated by the area's `canEdit()`.
 
 ## Logging and Debugging
 
