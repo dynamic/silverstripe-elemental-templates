@@ -2,8 +2,11 @@
 
 namespace Dynamic\ElementalTemplates\Tests\Controller;
 
+use DNADesign\Elemental\Models\ElementalArea;
+use DNADesign\Elemental\Models\ElementContent;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SilverStripe\Dev\FunctionalTest;
+use Dynamic\ElementalTemplates\Form\TemplatePickerField;
 use Dynamic\ElementalTemplates\Models\Template;
 use Dynamic\ElementalTemplates\Tests\TestOnly\ElementOne;
 use Dynamic\ElementalTemplates\Tests\TestOnly\SamplePage;
@@ -12,6 +15,8 @@ use Dynamic\ElementalTemplates\Tests\Unmanifested\AbstractSamplePage;
 
 class TemplatePreviewControllerTest extends FunctionalTest
 {
+    private const DRAFT_BLOCK_TEXT = 'DRAFT-ONLY-BLOCK-TEXT';
+
     /**
      * @var bool
      */
@@ -202,6 +207,106 @@ class TemplatePreviewControllerTest extends FunctionalTest
         $this->assertStringContainsString('Fallback Template - Preview', (string) $response->getBody());
     }
 
+    public function testCmsEditorPreviewsAnUnpublishedTemplateInTheDraftStage()
+    {
+        $template = $this->makeDraftTemplate();
+        $this->logOut();
+        $this->logInWithPermission('CMS_ACCESS_CMSMain');
+
+        $response = $this->get('template-preview/' . $template->ID . '?content_only=1&stage=Stage');
+
+        $this->assertEquals(200, $response->getStatusCode());
+        $this->assertStringContainsString(self::DRAFT_BLOCK_TEXT, (string) $response->getBody());
+    }
+
+    public function testUnpublishedTemplateIsNotFoundWithoutTheDraftStage()
+    {
+        $template = $this->makeDraftTemplate();
+        $this->logOut();
+        $this->logInWithPermission('CMS_ACCESS_CMSMain');
+
+        $response = $this->get('template-preview/' . $template->ID . '?content_only=1');
+
+        $this->assertEquals(404, $response->getStatusCode());
+    }
+
+    public function testAnonymousVisitorCannotPreviewTheDraftStage()
+    {
+        $template = $this->makeDraftTemplate();
+        $this->logOut();
+        $this->autoFollowRedirection = false;
+
+        $response = $this->get('template-preview/' . $template->ID . '?content_only=1&stage=Stage');
+
+        // Versioned refuses the draft stage to a visitor by redirecting to the login form.
+        $this->assertEquals(302, $response->getStatusCode());
+        $this->assertStringContainsString('Security/login', (string) $response->getHeader('Location'));
+        $this->assertStringNotContainsString(self::DRAFT_BLOCK_TEXT, (string) $response->getBody());
+    }
+
+    public function testTemplateOnlyEditorIsRefusedTheDraftStageOfAPublishedTemplate()
+    {
+        // Documented: previewing from the CMS needs a draft-viewing permission, which the
+        // Elemental Templates section alone does not grant (Versioned.non_live_permissions).
+        $template = $this->makeTemplate('Published Template', \Page::class);
+        $this->logOut();
+        $this->logInWithPermission(['CMS_ACCESS_TemplateAdmin', 'ELEMENTAL_TEMPLATE_EDIT']);
+        $this->autoFollowRedirection = false;
+
+        $response = $this->get('template-preview/' . $template->ID . '?content_only=1&stage=Stage');
+
+        $this->assertEquals(403, $response->getStatusCode());
+        $this->assertStringNotContainsString('Published Template', (string) $response->getBody());
+    }
+
+    public function testPreviewActionReadsTheDraftStage()
+    {
+        $template = $this->makeDraftTemplate();
+
+        $preview = $template->getCMSActions()->fieldByName('action_doCustomAction[PreviewTemplate]');
+
+        $this->assertNotNull($preview);
+        $this->assertSame(
+            "window.open('" . $template->getPreviewLink() . "?stage=Stage', '_blank')",
+            $preview->getAttribute('onclick')
+        );
+    }
+
+    public function testCaptureButtonReadsTheDraftStage()
+    {
+        $template = $this->makeDraftTemplate();
+
+        $capture = $template->getCMSActions()->fieldByName('action_doCustomAction[CaptureScreenshot]');
+
+        $this->assertNotNull($capture);
+        $this->assertSame(
+            $template->getPreviewLink() . '?content_only=1&stage=Stage',
+            $capture->getAttribute('data-preview-url')
+        );
+    }
+
+    public function testPickerCardPreviewLinkReadsTheDraftStage()
+    {
+        $template = $this->makeDraftTemplate();
+
+        $card = TemplatePickerField::create('ApplyTemplateID', 'Select template')
+            ->getTemplates()
+            ->find('ID', $template->ID);
+
+        $this->assertNotNull($card);
+        $this->assertSame($template->getPreviewLink() . '?stage=Stage', $card->PreviewLink);
+    }
+
+    public function testEmittedPreviewLinksStayStageless()
+    {
+        $template = $this->makeDraftTemplate();
+        $base = 'http://localhost/template-preview/' . $template->ID;
+
+        $this->assertSame($base, $template->getPreviewLink());
+        $this->assertSame($base, $template->Link());
+        $this->assertSame($base . '?content_only=1', $template->getContentOnlyPreviewLink());
+    }
+
     /**
      * The full preview must render the site's Page template once, with the layout
      * inside it, not a whole document nested inside a second Page template.
@@ -232,6 +337,29 @@ class TemplatePreviewControllerTest extends FunctionalTest
         // Template is Versioned; a plain front-end GET reads the Live stage, so
         // publish it or the controller's byID() lookup 404s.
         $template->publishSingle();
+
+        return $template;
+    }
+
+    /**
+     * A template written but never published, holding one draft block with known text.
+     */
+    private function makeDraftTemplate(): Template
+    {
+        $area = ElementalArea::create();
+        $area->write();
+
+        $template = Template::create();
+        $template->Title = 'Draft Template';
+        $template->PageType = \Page::class;
+        $template->ElementsID = $area->ID;
+        $template->write();
+
+        $block = ElementContent::create();
+        $block->Title = 'Draft block';
+        $block->HTML = '<p>' . self::DRAFT_BLOCK_TEXT . '</p>';
+        $block->ParentID = $area->ID;
+        $block->write();
 
         return $template;
     }

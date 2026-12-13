@@ -175,6 +175,11 @@ class BaseElementDataExtension extends Extension
     /**
      * Extension hook for canCreate permission check
      *
+     * No dispatcher for updateCan* exists in the framework, cms or elemental: BaseElement::can*()
+     * calls DataObject::extendedCan(), which runs extend('canCreate'), not extend('updateCanCreate').
+     * The method is never called on SS6.
+     *
+     * @deprecated 3.3.1 Never dispatched on SS6. Will be removed in 4.0.0.
      * @param Member|null $member
      * @param array $context Additional context for permission checking
      * @param bool &$result The result of the permission check (passed by reference)
@@ -182,6 +187,12 @@ class BaseElementDataExtension extends Extension
      */
     public function updateCanCreate(?Member $member, array $context, bool &$result): void
     {
+        Deprecation::notice(
+            '3.3.1',
+            'BaseElementDataExtension::updateCanCreate() is never called on SS6 and will be removed in 4.0.0.',
+            Deprecation::SCOPE_GLOBAL
+        );
+
         if (!$member instanceof Member) {
             $member = $this->getCurrentUser();
         }
@@ -196,6 +207,11 @@ class BaseElementDataExtension extends Extension
     /**
      * Extension hook for canEdit permission check
      *
+     * No dispatcher for updateCan* exists in the framework, cms or elemental: BaseElement::can*()
+     * calls DataObject::extendedCan(), which runs extend('canEdit'), not extend('updateCanEdit').
+     * The method is never called on SS6.
+     *
+     * @deprecated 3.3.1 Never dispatched on SS6. Will be removed in 4.0.0.
      * @param Member|null $member
      * @param array $context Additional context for permission checking
      * @param bool &$result The result of the permission check (passed by reference)
@@ -203,6 +219,12 @@ class BaseElementDataExtension extends Extension
      */
     public function updateCanEdit(?Member $member, array $context, bool &$result): void
     {
+        Deprecation::notice(
+            '3.3.1',
+            'BaseElementDataExtension::updateCanEdit() is never called on SS6 and will be removed in 4.0.0.',
+            Deprecation::SCOPE_GLOBAL
+        );
+
         if (!$member instanceof Member) {
             $member = $this->getCurrentUser();
         }
@@ -217,6 +239,11 @@ class BaseElementDataExtension extends Extension
     /**
      * Extension hook for canDelete permission check
      *
+     * No dispatcher for updateCan* exists in the framework, cms or elemental: BaseElement::can*()
+     * calls DataObject::extendedCan(), which runs extend('canDelete'), not extend('updateCanDelete').
+     * The method is never called on SS6.
+     *
+     * @deprecated 3.3.1 Never dispatched on SS6. Will be removed in 4.0.0.
      * @param Member|null $member
      * @param array $context Additional context for permission checking
      * @param bool &$result The result of the permission check (passed by reference)
@@ -224,6 +251,12 @@ class BaseElementDataExtension extends Extension
      */
     public function updateCanDelete(?Member $member, array $context, bool &$result): void
     {
+        Deprecation::notice(
+            '3.3.1',
+            'BaseElementDataExtension::updateCanDelete() is never called on SS6 and will be removed in 4.0.0.',
+            Deprecation::SCOPE_GLOBAL
+        );
+
         if (!$member instanceof Member) {
             $member = $this->getCurrentUser();
         }

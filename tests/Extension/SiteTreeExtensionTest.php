@@ -242,6 +242,62 @@ class SiteTreeExtensionTest extends SapphireTest
     }
 
     /**
+     * Regression test for issue #111: ElementalAreasExtension only creates a template's
+     * elemental area on write while the Draft stage is being read, so any request that is not
+     * reading Draft (the default reading mode is Stage.Live) leaves the freshly created
+     * Template without an area. CreateTemplate() must create that area itself and copy every
+     * block into it, instead of running $elements->add() against null.
+     */
+    public function testCreateTemplateCopiesBlocksWhenTemplateStartsWithoutAnArea()
+    {
+        Versioned::set_stage(Versioned::DRAFT);
+        $page = $this->objFromFixture(SamplePage::class, 'testPage');
+        $this->logInWithPermission('ADMIN');
+
+        $sourceIDs = $page->ElementalArea()->Elements()->column('ID');
+        $sourceTitles = $page->ElementalArea()->Elements()->column('Title');
+        $this->assertNotEmpty($sourceIDs, 'Precondition: the page must have blocks to copy.');
+
+        // The copy runs on the Live stage (the default reading mode) where elemental skips
+        // creating the new template's area on write. Publish the fixture page and its area
+        // so the source blocks are readable from there; the elements themselves are not
+        // versioned.
+        $page->publishRecursive();
+        $page->ElementalArea()->publishSingle();
+        Versioned::set_stage(Versioned::LIVE);
+        $page = SamplePage::get()->byID($page->ID);
+
+        $before = Template::get()->count();
+        $threw = $this->callCreateTemplate($page);
+
+        $this->assertNull(
+            $threw,
+            'CreateTemplate() must not fail when the new template starts without an area: '
+            . ($threw ? get_class($threw) . ': ' . $threw->getMessage() : '')
+        );
+        $this->assertSame($before + 1, Template::get()->count(), 'A template should have been created.');
+
+        /** @var Template $template */
+        $template = Template::get()->sort('ID', 'DESC')->first();
+        $this->assertTrue(
+            $template->Elements()->exists(),
+            'The template must have been given an elemental area before its blocks are copied.'
+        );
+
+        $copies = $template->Elements()->Elements();
+        $this->assertSame($sourceTitles, $copies->column('Title'), 'The template must hold a copy of every block.');
+        $this->assertEmpty(
+            array_intersect($sourceIDs, $copies->column('ID')),
+            'The template must hold copies, not the page\'s own blocks.'
+        );
+        $this->assertSame(
+            $sourceIDs,
+            $page->ElementalArea()->Elements()->column('ID'),
+            'The source page must keep its blocks.'
+        );
+    }
+
+    /**
      * A new template that could not be given an elemental area (for example, written outside Draft)
      * used to hit an uncaught Error (a 500) and leave an empty template behind; it is now refused and
      * the template removed. NoAreaTemplate forces the missing area so the test does not depend on

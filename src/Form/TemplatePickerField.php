@@ -5,6 +5,7 @@ namespace Dynamic\ElementalTemplates\Form;
 use DNADesign\Elemental\Models\BaseElement;
 use Dynamic\ElementalTemplates\Models\Template;
 use SilverStripe\Admin\AdminRootController;
+use SilverStripe\Control\Controller;
 use SilverStripe\Core\ClassInfo;
 use SilverStripe\Forms\FormField;
 use SilverStripe\Model\List\ArrayList;
@@ -165,7 +166,8 @@ class TemplatePickerField extends FormField
                 'Description' => $template->dbObject('Description'),
                 'HasThumbnail' => (bool) $thumbnailUrl,
                 'ThumbnailURL' => $thumbnailUrl,
-                'PreviewLink' => $template->getPreviewLink(),
+                // Draft stage: the picker lists unpublished templates too.
+                'PreviewLink' => Controller::join_links($template->getPreviewLink(), '?stage=Stage'),
                 'IsSelected' => (int) $this->getValue() === (int) $template->ID,
                 'ElementCount' => $elementCounts[(int) $template->ElementsID] ?? 0,
             ]));

@@ -4,9 +4,11 @@ namespace Dynamic\ElementalTemplates\Tests\Models;
 
 use DOMDocument;
 use Dynamic\ElementalTemplates\Models\Template;
+use Dynamic\ElementalTemplates\Tests\TestOnly\QuotedUrlDBFileExtension;
 use SilverStripe\Assets\Dev\TestAssetStore;
 use SilverStripe\Assets\Image;
 use SilverStripe\Dev\SapphireTest;
+use SilverStripe\Assets\Storage\DBFile;
 use SilverStripe\ORM\FieldType\DBHTMLText;
 
 /**
@@ -387,5 +389,87 @@ class TemplateLayoutImageTest extends SapphireTest
 
         $this->assertInstanceOf(DBHTMLText::class, $result);
         $this->assertStringContainsString('alt=""', $result->getValue());
+    }
+
+    /**
+     * Regression test for #90: the thumbnail URL is interpolated into a
+     * double-quoted src attribute, so a `"` in it must not close the attribute
+     * and start a new one.
+     */
+    public function testGetLayoutImageThumbnailEscapesQuoteInSrc()
+    {
+        [$template] = $this->createTemplateWithImage('Quoted URL Template', 'quoted-url-image.png');
+
+        DBFile::add_extension(QuotedUrlDBFileExtension::class);
+
+        try {
+            $html = $template->getLayoutImageThumbnail()->getValue();
+        } finally {
+            DBFile::remove_extension(QuotedUrlDBFileExtension::class);
+        }
+
+        $this->assertNotSame('', $html, 'getLayoutImageThumbnail() must render a thumbnail for an existing image');
+
+        $document = new DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $document->loadHTML(
+            '<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>' . $html . '</body></html>'
+        );
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        $img = $document->getElementsByTagName('img')->item(0);
+        $this->assertNotNull($img, 'Exactly one <img> is expected in ' . $html);
+
+        // The whole URL, quote included, stays inside src ...
+        $src = (string) $img->getAttribute('src');
+        $this->assertStringEndsWith(QuotedUrlDBFileExtension::SUFFIX, $src, 'src was cut short: ' . $html);
+        $this->assertStringContainsString('quoted-url-image', $src);
+
+        // ... and no attribute was injected by breaking out of it.
+        $this->assertFalse($img->hasAttribute('onerror'), 'src broke out of its attribute: ' . $html);
+        $this->assertStringContainsString('&quot;onerror=&quot;', $html);
+    }
+
+    /**
+     * Regression test for #90: a record with no title must not pass null to
+     * htmlspecialchars(), which is deprecated on PHP 8.1+.
+     */
+    public function testGetLayoutImageThumbnailWithNullTitleRaisesNoDeprecation()
+    {
+        [$template] = $this->createTemplateWithImage('placeholder', 'null-title-image.png');
+        // A Title column left NULL in the database loads as null.
+        $template->setField('Title', null);
+
+        // Only deprecations raised by this module's own code count: newer PHP
+        // versions also report deprecations from vendor code on this path.
+        $moduleSrc = realpath(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'src') . DIRECTORY_SEPARATOR;
+        $deprecations = [];
+        $collect = static function (
+            int $errno,
+            string $errstr,
+            string $errfile,
+            int $errline
+        ) use (
+            &$deprecations,
+            $moduleSrc
+        ): bool {
+            if (str_starts_with((string) realpath($errfile), $moduleSrc)) {
+                $deprecations[] = sprintf('%s (%s:%d)', $errstr, $errfile, $errline);
+            }
+
+            return true;
+        };
+        set_error_handler($collect, E_DEPRECATED | E_USER_DEPRECATED);
+
+        try {
+            $html = $template->getLayoutImageThumbnail()->getValue();
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $deprecations, 'Rendering a null Title raised: ' . implode('; ', $deprecations));
+        $this->assertStringContainsString('alt=""', $html);
+        $this->assertStringContainsString('aria-label="View larger version of "', $html);
     }
 }
