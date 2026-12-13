@@ -3,6 +3,7 @@
 namespace Dynamic\ElementalTemplates\Extension;
 
 use DNADesign\Elemental\Extensions\ElementalAreasExtension;
+use DNADesign\Elemental\Models\ElementalArea;
 use Dynamic\ElementalTemplates\Form\TemplatePickerField;
 use Dynamic\ElementalTemplates\Models\Template;
 use Dynamic\ElementalTemplates\Service\TemplateApplicator;
@@ -251,6 +252,21 @@ class SiteTreeExtension extends Extension
             $template->PageType = $page->ClassName;
             $template->write();
 
+            // Give the template an elemental area before any block is copied into it.
+            // ElementalAreasExtension::ensureElementalAreasExist() only creates the area on
+            // write while the Draft stage is being read, so a request that is not reading
+            // Draft (e.g. the default Stage.Live reading mode) leaves the freshly created
+            // template without one, and $elements->add() below would run against null (issue
+            // #111). Create the area here, the same way the extension does, so every copied
+            // block has somewhere to land.
+            if (!$template->Elements()->exists()) {
+                $newArea = ElementalArea::create();
+                $newArea->OwnerClassName = $template->ClassName;
+                $newArea->write();
+                $template->ElementsID = $newArea->ID;
+                $template->write();
+            }
+
             // Initialize elements variable
             $elements = null;
 
@@ -261,9 +277,11 @@ class SiteTreeExtension extends Extension
 
             // Duplicate elements from the page's ElementalArea
             if ($page->hasMethod('ElementalArea') && $page->ElementalArea()->exists()) {
-                // The template's area is only created when it is written in Draft. Without one there is
-                // nowhere to copy the blocks to, and $elements->add() would be an uncaught Error (a 500,
-                // since cms-actions only catches Exception), so remove the empty template and refuse.
+                // Safety net for a template whose area still cannot be resolved after the
+                // explicit creation above (e.g. a subclass that overrides Elements()).
+                // Without an area there is nowhere to copy the blocks to, and
+                // $elements->add() would be an uncaught Error (a 500, since cms-actions only
+                // catches Exception), so remove the empty template and refuse.
                 if ($elements === null) {
                     $this->logAction(
                         "CreateTemplate could not create an elemental area for template ID: {$template->ID}",
