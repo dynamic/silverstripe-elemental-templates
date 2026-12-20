@@ -53,9 +53,11 @@ class CMSPageAddControllerExtensionTest extends SapphireTest
         $template->Category = 'Heroes';
         $template->write();
 
-        // SS6 add form: the page-type field is named "RecordType".
+        // SS6 add form: the page-type field is named "RecordType". The trailing field tells an
+        // insert after RecordType apart from an append to the end of the list.
         $fields = new \SilverStripe\Forms\FieldList(
-            new \SilverStripe\Forms\HiddenField('RecordType')
+            new \SilverStripe\Forms\HiddenField('RecordType'),
+            new \SilverStripe\Forms\HiddenField('Trailing')
         );
 
         $extension = new CMSPageAddControllerExtension();
