@@ -33,7 +33,7 @@ Run `dev/build` to apply database changes.
 - **Two ways to apply a template**:
   - a grouped **"Step 3" dropdown** in the Add-new-page flow, and
   - a visual, category-grouped **"Apply Template to Page"** picker on a page's Content tab
-    (with preview thumbnails).
+    (with preview thumbnails) and a search box that filters by title and description.
 - **Template Creation from Pages**: Generate templates from existing pages, including their Elemental blocks.
 - **Universal templates**: A template with no Page Type applies to any elemental page type.
 - **Configurable Defaults**: Populate Elemental blocks with default values defined in YAML configuration.

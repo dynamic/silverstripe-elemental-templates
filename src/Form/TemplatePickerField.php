@@ -10,6 +10,7 @@ use SilverStripe\Core\ClassInfo;
 use SilverStripe\Forms\FormField;
 use SilverStripe\Model\List\ArrayList;
 use SilverStripe\Model\ArrayData;
+use SilverStripe\ORM\FieldType\DBString;
 
 /**
  * A visual template picker field that displays templates as a grid of cards
@@ -164,6 +165,7 @@ class TemplatePickerField extends FormField
                 'Title' => $template->Title,
                 'Category' => trim((string) $template->Category),
                 'Description' => $template->dbObject('Description'),
+                'SearchText' => $this->getSearchText($template),
                 'HasThumbnail' => (bool) $thumbnailUrl,
                 'ThumbnailURL' => $thumbnailUrl,
                 // Draft stage: the picker lists unpublished templates too.
@@ -174,6 +176,27 @@ class TemplatePickerField extends FormField
         }
 
         return $this->templatesCache = $list;
+    }
+
+    /**
+     * Plain text the client-side search matches against: the title and the full description (the
+     * card only shows the start of it), one per line so a search cannot match across the two.
+     *
+     * @param Template $template
+     * @return string
+     */
+    private function getSearchText(Template $template): string
+    {
+        $description = $template->dbObject('Description');
+        $lines = [
+            (string) $template->Title,
+            $description instanceof DBString ? $description->Plain() : '',
+        ];
+
+        return trim(implode("\n", array_map(
+            static fn (string $line): string => trim(preg_replace('/\s+/u', ' ', $line) ?? $line),
+            $lines
+        )));
     }
 
     /**

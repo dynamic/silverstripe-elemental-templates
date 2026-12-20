@@ -24,6 +24,8 @@
                 this.setupKeyboardNavigation();
                 // Update apply button state
                 this.updateApplyButtonState();
+                // Apply any search text the browser restored
+                this.applySearch();
             },
 
             setupKeyboardNavigation: function () {
@@ -34,7 +36,8 @@
 
                 cards.on('keydown', function (e) {
                     var currentCard = $(this);
-                    var allCards = self.find('.template-picker__card');
+                    // Skip cards hidden by the search
+                    var allCards = self.find('.template-picker__card').not('[hidden]');
                     var currentIndex = allCards.index(currentCard);
                     var newIndex = -1;
 
@@ -77,6 +80,60 @@
                 var hasSelection = this.getSelectedTemplateId() !== null;
                 var applyBtn = this.find('.template-picker__apply-btn');
                 applyBtn.prop('disabled', !hasSelection);
+            },
+
+            /**
+             * Show only the cards whose title or description contains the search text.
+             * The selected card always stays visible, so Apply never acts on a hidden choice.
+             */
+            applySearch: function () {
+                var input = this.find('.template-picker__search-input');
+
+                // A project may override the field template without the search markup
+                if (!input.length) {
+                    return;
+                }
+
+                var query = $.trim(input.val()).replace(/\s+/g, ' ');
+                var needle = query.toLowerCase();
+                var cards = this.find('.template-picker__card');
+                var matches = 0;
+                var selectedKept = false;
+
+                cards.each(function () {
+                    var card = $(this);
+                    var text = (card.attr('data-search-text') || '').toLowerCase();
+                    var isMatch = text.indexOf(needle) !== -1;
+                    var isSelected = card.find('.template-picker__radio').prop('checked');
+
+                    if (isMatch) {
+                        matches += 1;
+                    } else if (isSelected) {
+                        selectedKept = true;
+                    }
+
+                    card.prop('hidden', !isMatch && !isSelected);
+                });
+
+                // Headings are siblings of their cards: hide those left with no visible card
+                this.find('.template-picker__group-title').each(function () {
+                    var groupCards = $(this).nextUntil('.template-picker__group-title', '.template-picker__card');
+                    $(this).prop('hidden', groupCards.not('[hidden]').length === 0);
+                });
+
+                this.find('.template-picker__grid').prop('hidden', matches === 0 && !selectedKept);
+                this.find('.template-picker__search-clear').prop('hidden', input.val() === '');
+
+                var message = '';
+                if (needle) {
+                    message = matches === 0
+                        ? 'No results for "' + query + '".'
+                        : matches + ' of ' + cards.length + ' templates match.';
+                    if (selectedKept) {
+                        message += ' Your selected template does not match but is still shown.';
+                    }
+                }
+                this.find('.template-picker__search-status').text(message);
             },
 
             /**
@@ -123,6 +180,9 @@
 
                 // Update apply button state
                 this.closest('.template-picker-field').updateApplyButtonState();
+
+                // A previously selected card may no longer need to stay visible
+                this.closest('.template-picker-field').applySearch();
             }
         });
 
@@ -143,8 +203,40 @@
                 // Update apply button state
                 picker.updateApplyButtonState();
 
+                // A previously selected card may no longer need to stay visible
+                picker.applySearch();
+
                 // Trigger custom event for form integration
                 picker.trigger('templateselected', [this.val()]);
+            }
+        });
+
+        /**
+         * Search input: filter as the user types
+         */
+        $('.template-picker__search-input').entwine({
+            oninput: function () {
+                this.closest('.template-picker-field').applySearch();
+            },
+
+            onkeydown: function (e) {
+                // Enter would otherwise submit the page form
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                }
+            }
+        });
+
+        /**
+         * Clear search button
+         */
+        $('.template-picker__search-clear').entwine({
+            onclick: function (e) {
+                e.preventDefault();
+
+                var picker = this.closest('.template-picker-field');
+                picker.find('.template-picker__search-input').val('').trigger('focus');
+                picker.applySearch();
             }
         });
 

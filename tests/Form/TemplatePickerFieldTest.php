@@ -163,6 +163,95 @@ class TemplatePickerFieldTest extends SapphireTest
         $this->assertSame($empty->getElementCount(), $counts['Empty']);
     }
 
+    public function testSearchControlsRenderOutsideTheSubmittedData()
+    {
+        $this->makeTemplate('Hero', null);
+
+        $xpath = $this->renderField();
+
+        $input = $this->queryOne($xpath, '//input[@type="search"]');
+        // No name: never submitted, and not part of the CMS change tracker's form hash.
+        $this->assertFalse($input->hasAttribute('name'));
+        $this->assertContains('no-change-track', explode(' ', $input->getAttribute('class')));
+
+        $label = $this->queryOne($xpath, sprintf('//label[@for="%s"]', $input->getAttribute('id')));
+        $this->assertSame('Search templates', trim($label->textContent));
+
+        $clear = $this->queryOne($xpath, '//button[contains(@class, "template-picker__search-clear")]');
+        $this->assertSame('button', $clear->getAttribute('type'));
+        $this->assertTrue($clear->hasAttribute('hidden'));
+
+        $status = $this->queryOne($xpath, sprintf('//*[@id="%s"]', $input->getAttribute('aria-describedby')));
+        $this->assertSame('polite', $status->getAttribute('aria-live'));
+        $this->assertSame('', trim($status->textContent));
+    }
+
+    public function testNoSearchControlsWithoutTemplates()
+    {
+        $this->assertSame(0, $this->renderField()->query('//input[@type="search"]')->length);
+    }
+
+    public function testCardSearchTextIsTheTitleAndFullPlainDescription()
+    {
+        $template = $this->makeTemplate('Hero  Banner', null);
+        $template->Description = '<p>' . str_repeat('filler ', 30) . '</p><p>Fish &amp; <em>chips</em></p>';
+        $template->write();
+
+        $card = $this->queryOne($this->renderField(), '//label[@data-template-id]');
+
+        // Past the 120 characters the card displays, with markup and entities resolved.
+        $this->assertStringNotContainsString('chips', $card->textContent);
+        $this->assertSame(
+            "Hero Banner\n" . str_repeat('filler ', 30) . 'Fish & chips',
+            $card->getAttribute('data-search-text')
+        );
+    }
+
+    public function testCardSearchTextIsEscaped()
+    {
+        $title = '"><script>alert(1)</script>';
+        $template = $this->makeTemplate($title, null);
+        $template->Description = '<p>&quot; onclick=&quot;x &lt;img&gt;</p>';
+        $template->write();
+
+        $xpath = $this->renderField();
+        $card = $this->queryOne($xpath, '//label[@data-template-id]');
+
+        $this->assertSame(0, $xpath->query('//script')->length);
+        $this->assertFalse($card->hasAttribute('onclick'));
+        $this->assertSame($title . "\n" . '" onclick="x <img>', $card->getAttribute('data-search-text'));
+    }
+
+    public function testCardWithoutTitleOrDescriptionHasEmptySearchText()
+    {
+        Template::create()->write();
+
+        $card = $this->queryOne($this->renderField(), '//label[@data-template-id]');
+
+        $this->assertSame('', $card->getAttribute('data-search-text'));
+    }
+
+    private function renderField(): \DOMXPath
+    {
+        $html = (string) TemplatePickerField::create('ApplyTemplateID', 'Select template')->Field();
+
+        $document = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $document->loadHTML('<?xml encoding="UTF-8">' . $html);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        return new \DOMXPath($document);
+    }
+
+    private function queryOne(\DOMXPath $xpath, string $query): \DOMElement
+    {
+        $nodes = $xpath->query($query);
+        $this->assertSame(1, $nodes->length, $query);
+
+        return $nodes->item(0);
+    }
+
     private function makeTemplateWithArea(string $title): Template
     {
         $area = ElementalArea::create();
