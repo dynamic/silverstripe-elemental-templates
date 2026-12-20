@@ -6,6 +6,7 @@ use DNADesign\Elemental\Models\ElementalArea;
 use DNADesign\Elemental\Models\ElementContent;
 use Dynamic\ElementalTemplates\Extension\SiteTreeExtension;
 use Dynamic\ElementalTemplates\Models\Template;
+use Dynamic\ElementalTemplates\Service\TemplateApplicator;
 use Dynamic\ElementalTemplates\Tests\TestOnly\AltAreaSamplePage;
 use Dynamic\ElementalTemplates\Tests\TestOnly\NoAreaPage;
 use Dynamic\ElementalTemplates\Tests\TestOnly\NoAreaTemplate;
@@ -413,6 +414,33 @@ class SiteTreeExtensionTest extends SapphireTest
         $this->assertSame(NoAreaPage::class, $template->PageType);
         $this->assertTrue($template->Elements()->exists(), 'The template must still have its own area.');
         $this->assertCount(0, $template->Elements()->Elements());
+    }
+
+    /**
+     * The area is resolved before the template is written, so a page whose CMS fields cannot be
+     * built leaves no empty template behind.
+     */
+    public function testCreateTemplateLeavesNoTemplateWhenAreaCannotBeResolved()
+    {
+        Versioned::set_stage(Versioned::DRAFT);
+        $page = $this->objFromFixture(SamplePage::class, 'testPage');
+        $this->logInWithPermission('ADMIN');
+
+        $failure = new \RuntimeException('CMS fields failed');
+        $applicator = $this->createMock(TemplateApplicator::class);
+        $applicator->method('resolveAreaRelationName')->willThrowException($failure);
+
+        $before = Template::get()->count();
+        Injector::nest();
+        try {
+            Injector::inst()->registerService($applicator, TemplateApplicator::class);
+            $threw = $this->callCreateTemplate($page);
+        } finally {
+            Injector::unnest();
+        }
+
+        $this->assertSame($failure, $threw);
+        $this->assertSame($before, Template::get()->count(), 'No template may be left behind.');
     }
 
     /**
