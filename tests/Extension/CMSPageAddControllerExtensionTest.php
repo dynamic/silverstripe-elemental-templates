@@ -53,9 +53,11 @@ class CMSPageAddControllerExtensionTest extends SapphireTest
         $template->Category = 'Heroes';
         $template->write();
 
-        // SS6 add form: the page-type field is named "RecordType".
+        // SS6 add form: the page-type field is named "RecordType". The trailing field tells an
+        // insert after RecordType apart from an append to the end of the list.
         $fields = new \SilverStripe\Forms\FieldList(
-            new \SilverStripe\Forms\HiddenField('RecordType')
+            new \SilverStripe\Forms\HiddenField('RecordType'),
+            new \SilverStripe\Forms\HiddenField('Trailing')
         );
 
         $extension = new CMSPageAddControllerExtension();
@@ -65,10 +67,10 @@ class CMSPageAddControllerExtensionTest extends SapphireTest
         $this->assertInstanceOf(\SilverStripe\Forms\GroupedDropdownField::class, $field);
 
         // Must sit immediately after RecordType (as "Step 3").
-        $names = array_map(fn ($f) => $f->getName(), $fields->dataFields());
+        $names = array_map(fn ($f) => $f->getName(), $fields->flattenFields()->toArray());
         $this->assertSame(
-            array_search('TemplateID', array_values($names), true),
-            array_search('RecordType', array_values($names), true) + 1
+            array_search('TemplateID', $names, true),
+            array_search('RecordType', $names, true) + 1
         );
 
         $source = $field->getSource();
@@ -84,14 +86,19 @@ class CMSPageAddControllerExtensionTest extends SapphireTest
 
         $extension = new CMSPageAddControllerExtension();
         $extension->updateFields($fields);
+        $templateField = $fields->dataFieldByName('TemplateID');
         $extension->updateFields($fields);
 
         // A second pass must not add a duplicate TemplateID field.
         $matching = array_filter(
-            $fields->dataFields(),
+            $fields->flattenFields()->toArray(),
             fn ($f) => $f->getName() === 'TemplateID'
         );
         $this->assertCount(1, $matching);
+
+        // FieldList drops a same-named field on insert, so the count alone cannot show that the
+        // second pass left the existing field in place.
+        $this->assertSame($templateField, $fields->dataFieldByName('TemplateID'));
     }
 
     public function testFindOrCreateElementalArea(): void
