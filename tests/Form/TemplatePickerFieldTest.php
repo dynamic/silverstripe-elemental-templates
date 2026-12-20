@@ -208,6 +208,17 @@ class TemplatePickerFieldTest extends SapphireTest
         );
     }
 
+    public function testCardSearchTextHasNoShortcodeSource()
+    {
+        $template = $this->makeTemplate('Hero', null);
+        $template->Description = '<p>Before [image src="/photo.jpg" class="leftAlone"] after</p>';
+        $template->write();
+
+        $card = $this->queryOne($this->renderField(), '//label[@data-template-id]');
+
+        $this->assertSame("Hero\nBefore after", $card->getAttribute('data-search-text'));
+    }
+
     public function testCardSearchTextIsEscaped()
     {
         $title = '"><script>alert(1)</script>';

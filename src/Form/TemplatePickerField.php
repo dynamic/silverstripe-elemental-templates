@@ -187,11 +187,15 @@ class TemplatePickerField extends FormField
      */
     private function getSearchText(Template $template): string
     {
+        // RAW() resolves shortcodes, so their source never becomes searchable.
+        $field = $template->dbObject('Description');
+        $html = $field instanceof DBHTMLText ? (string) $field->RAW() : '';
+
         // Plain() only separates paragraphs and line breaks, so keep other adjacent blocks apart too.
         $description = preg_replace(
             '#</(?:h[1-6]|li|dt|dd|td|th|div|blockquote|pre|figcaption)>#i',
             '$0 ',
-            (string) $template->getField('Description')
+            $html
         );
         $lines = [
             (string) $template->Title,
