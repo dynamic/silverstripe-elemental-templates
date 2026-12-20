@@ -2,12 +2,18 @@
 
 namespace Dynamic\ElementalTemplates\Tests\Extension;
 
+use DNADesign\Elemental\Models\ElementalArea;
+use DNADesign\Elemental\Models\ElementContent;
 use Dynamic\ElementalTemplates\Extension\SiteTreeExtension;
 use Dynamic\ElementalTemplates\Models\Template;
+use Dynamic\ElementalTemplates\Tests\TestOnly\AltAreaSamplePage;
+use Dynamic\ElementalTemplates\Tests\TestOnly\NoAreaPage;
 use Dynamic\ElementalTemplates\Tests\TestOnly\NoAreaTemplate;
+use Dynamic\ElementalTemplates\Tests\TestOnly\OnlyAltArea;
 use Dynamic\ElementalTemplates\Tests\TestOnly\SamplePage;
 use Dynamic\ElementalTemplates\Tests\TestOnly\TestTemplate;
 use LeKoala\CmsActions\CustomAction;
+use SilverStripe\CMS\Model\SiteTree;
 use SilverStripe\Control\Controller;
 use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Core\Injector\Injector;
@@ -33,11 +39,21 @@ class SiteTreeExtensionTest extends SapphireTest
         SamplePage::class,
         TestTemplate::class,
         NoAreaTemplate::class,
+        AltAreaSamplePage::class,
+        OnlyAltArea::class,
+        NoAreaPage::class,
     ];
 
     protected static $required_extensions = [
         SamplePage::class => [
             \DNADesign\Elemental\Extensions\ElementalPageExtension::class,
+        ],
+        AltAreaSamplePage::class => [
+            \DNADesign\Elemental\Extensions\ElementalPageExtension::class,
+        ],
+        // Not ElementalPageExtension: that would add the 'ElementalArea' relation this fixture is without.
+        OnlyAltArea::class => [
+            \DNADesign\Elemental\Extensions\ElementalAreasExtension::class,
         ],
     ];
 
@@ -325,6 +341,81 @@ class SiteTreeExtensionTest extends SapphireTest
     }
 
     /**
+     * Issue #76: on a page that hides 'ElementalArea' and shows another area, the template must hold
+     * the blocks of the area the author sees, and none from the hidden one.
+     */
+    public function testCreateTemplateCapturesVisibleAreaNotHiddenArea()
+    {
+        Versioned::set_stage(Versioned::DRAFT);
+        $this->logInWithPermission('ADMIN');
+
+        $page = AltAreaSamplePage::create();
+        $page->Title = 'Alt Area Page';
+        $page->write();
+        $this->assertGreaterThan(0, $page->ElementalAreaID, 'Precondition: the hidden area must exist.');
+        $this->assertGreaterThan(0, $page->ElementalHomePageID, 'Precondition: the visible area must exist.');
+        $this->assertNotSame($page->ElementalAreaID, $page->ElementalHomePageID);
+
+        $this->addBlock($page->ElementalAreaID, 'Hidden block');
+        $this->addBlock($page->ElementalHomePageID, 'Visible block one');
+        $this->addBlock($page->ElementalHomePageID, 'Visible block two');
+
+        $template = $this->createTemplateFrom($page);
+
+        $this->assertSame(
+            ['Visible block one', 'Visible block two'],
+            $template->Elements()->Elements()->column('Title'),
+            'The template must hold the visible area\'s blocks only.'
+        );
+        $this->assertSame(AltAreaSamplePage::class, $template->PageType);
+        $this->assertSame(
+            ['Visible block one', 'Visible block two'],
+            $page->ElementalHomePage()->Elements()->column('Title'),
+            'The source page must keep its blocks.'
+        );
+    }
+
+    /**
+     * Issue #76: a page whose only area is not named 'ElementalArea' is captured too.
+     */
+    public function testCreateTemplateCapturesOnlyAreaWithAnotherName()
+    {
+        Versioned::set_stage(Versioned::DRAFT);
+        $this->logInWithPermission('ADMIN');
+
+        $page = OnlyAltArea::create();
+        $page->Title = 'Only Alt Area Page';
+        $page->write();
+        $this->assertFalse($page->hasMethod('ElementalArea'), 'Precondition: there must be no ElementalArea.');
+        $this->addBlock($page->ElementalHomePageID, 'Only block');
+
+        $template = $this->createTemplateFrom($page);
+
+        $this->assertSame(['Only block'], $template->Elements()->Elements()->column('Title'));
+    }
+
+    /**
+     * A page without any elemental area gives an empty template, not an error: the resolver falls
+     * back to the name 'ElementalArea', which such a page does not have.
+     */
+    public function testCreateTemplateFromPageWithoutAreaGivesEmptyTemplate()
+    {
+        Versioned::set_stage(Versioned::DRAFT);
+        $this->logInWithPermission('ADMIN');
+
+        $page = NoAreaPage::create();
+        $page->Title = 'No Area Page';
+        $page->write();
+        $this->assertFalse($page->hasMethod('ElementalArea'), 'Precondition: there must be no ElementalArea.');
+
+        $template = $this->createTemplateFrom($page);
+
+        $this->assertSame(NoAreaPage::class, $template->PageType);
+        $this->assertTrue($template->Elements()->exists(), 'The template must still have its own area.');
+        $this->assertCount(0, $template->Elements()->Elements());
+    }
+
+    /**
      * The remaining refusal branches also throw, so cms-actions shows them as errors.
      */
     public function testCreateTemplateRefusesInvalidClassAndMissingPage()
@@ -348,11 +439,11 @@ class SiteTreeExtensionTest extends SapphireTest
     /**
      * Runs CreateTemplate() for a page inside a minimal controller, returning what it threw (or null).
      *
-     * @param SamplePage $page
+     * @param SiteTree $page
      * @param array|null $data Posted data; defaults to the page's own ID and class.
      * @return \Throwable|null
      */
-    protected function callCreateTemplate(SamplePage $page, ?array $data = null): ?\Throwable
+    protected function callCreateTemplate(SiteTree $page, ?array $data = null): ?\Throwable
     {
         $extension = new SiteTreeExtension();
         $extension->setOwner($page);
@@ -365,7 +456,7 @@ class SiteTreeExtensionTest extends SapphireTest
         $controller->pushCurrent();
 
         $form = $this->createMock(Form::class);
-        $data ??= ['ID' => $page->ID, 'ClassName' => SamplePage::class];
+        $data ??= ['ID' => $page->ID, 'ClassName' => $page->ClassName];
 
         try {
             $extension->CreateTemplate($data, $form);
@@ -379,6 +470,34 @@ class SiteTreeExtensionTest extends SapphireTest
     }
 
     /**
+     * Runs CreateTemplate() for a page, asserts that it made exactly one template and returns it.
+     */
+    protected function createTemplateFrom(SiteTree $page): Template
+    {
+        $before = Template::get()->count();
+        $threw = $this->callCreateTemplate($page);
+
+        $this->assertNull($threw, 'Unexpected refusal: ' . ($threw ? $threw->getMessage() : ''));
+        $this->assertSame($before + 1, Template::get()->count(), 'A template should have been created.');
+
+        /** @var Template $template */
+        $template = Template::get()->sort('ID', 'DESC')->first();
+
+        return $template;
+    }
+
+    /**
+     * Adds a content block with the given title to an elemental area.
+     */
+    protected function addBlock(int $areaID, string $title): void
+    {
+        $block = ElementContent::create();
+        $block->Title = $title;
+        $block->ParentID = $areaID;
+        $block->write();
+    }
+
+    /**
      * IDs of the elements currently in an elemental area, in sort order.
      *
      * @param int $areaID
@@ -386,7 +505,7 @@ class SiteTreeExtensionTest extends SapphireTest
      */
     protected function elementIDs(int $areaID): array
     {
-        $area = \DNADesign\Elemental\Models\ElementalArea::get()->byID($areaID);
+        $area = ElementalArea::get()->byID($areaID);
         if (!$area) {
             return [];
         }

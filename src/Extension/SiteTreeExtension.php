@@ -247,6 +247,16 @@ class SiteTreeExtension extends Extension
                 throw ValidationException::create('You do not have permission to create a template from this page.');
             }
 
+            // Copy from the area the author sees in the CMS, which is not always 'ElementalArea'
+            // (issue #76). The resolver builds the page's CMS fields, so it must not be called from
+            // updateCMSFields() or updateCMSActions(). It runs before the template is written, so
+            // a failure in getCMSFields() leaves no empty template behind. For a page without any
+            // elemental area it returns a name the page does not have; the template is then empty.
+            /** @var TemplateApplicator $applicator */
+            $applicator = Injector::inst()->get(TemplateApplicator::class);
+            $relationName = $applicator->resolveAreaRelationName($page);
+            $sourceArea = $page->hasMethod($relationName) ? $page->$relationName() : null;
+
             $template = Template::create();
             $template->Title = 'Template from ' . $page->Title;
             $template->PageType = $page->ClassName;
@@ -275,8 +285,8 @@ class SiteTreeExtension extends Extension
                 $elements = $template->Elements()->Elements();
             }
 
-            // Duplicate elements from the page's ElementalArea
-            if ($page->hasMethod('ElementalArea') && $page->ElementalArea()->exists()) {
+            // Duplicate elements from the page's visible elemental area
+            if ($sourceArea && $sourceArea->exists()) {
                 // Safety net for a template whose area still cannot be resolved after the
                 // explicit creation above (e.g. a subclass that overrides Elements()).
                 // Without an area there is nowhere to copy the blocks to, and
@@ -291,7 +301,7 @@ class SiteTreeExtension extends Extension
                     $template->doArchive();
                     throw ValidationException::create('The template could not be given an elemental area.');
                 }
-                foreach ($page->ElementalArea()->Elements() as $element) {
+                foreach ($sourceArea->Elements() as $element) {
                     $newElement = $element->duplicate();
                     $newElement->write();
                     $elements->add($newElement);
