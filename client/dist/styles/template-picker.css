@@ -23,6 +23,49 @@
 }
 
 /* ============================================
+   Search
+   ============================================ */
+.template-picker__search-label {
+    display: block;
+    margin-bottom: 0.25rem;
+    font-weight: 600;
+}
+
+.template-picker__search-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.template-picker__search-input {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* The Clear button replaces the browser's own control */
+.template-picker__search-input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.template-picker__search-status {
+    margin-top: 0.25rem;
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+}
+
+.template-picker__search-status:empty {
+    margin-top: 0;
+}
+
+/* The display rules below are !important, so hidden items need a more specific rule */
+.template-picker-field .template-picker__search-clear[hidden],
+.template-picker-field .template-picker__grid[hidden],
+.template-picker-field .template-picker__group-title[hidden],
+.template-picker-field .template-picker__card[hidden] {
+    display: none !important;
+}
+
+/* ============================================
    Template List - Scrollable full width
    ============================================ */
 .template-picker__grid {

@@ -1,5 +1,23 @@
 <div class="template-picker-field" id="$ID" $AttributesHTML data-page-id="$PageID">
     <% if $hasTemplates %>
+        <%-- Client-side search. The input has no name, so it is never submitted with the page form. --%>
+        <div class="template-picker__search">
+            <label class="template-picker__search-label" for="{$ID}_search">Search templates</label>
+            <div class="template-picker__search-controls">
+                <input type="search"
+                       id="{$ID}_search"
+                       class="template-picker__search-input form-control no-change-track"
+                       placeholder="Title or description"
+                       autocomplete="off"
+                       aria-describedby="{$ID}_search_status" />
+                <button type="button"
+                        class="template-picker__search-clear btn btn-outline-secondary"
+                        aria-label="Clear search"
+                        hidden>Clear</button>
+            </div>
+            <div class="template-picker__search-status" id="{$ID}_search_status" role="status" aria-live="polite"></div>
+        </div>
+
         <%-- Full-width scrollable template list --%>
         <div class="template-picker__grid">
             <% loop $GroupedTemplates %>
@@ -10,6 +28,7 @@
                 <label class="template-picker__card<% if $IsSelected %> template-picker__card--selected<% end_if %>"
                        for="{$Top.ID}_template_{$ID}"
                        data-template-id="$ID"
+                       data-search-text="$SearchText.ATT"
                        tabindex="0">
                     <input type="radio"
                            id="{$Top.ID}_template_{$ID}"
