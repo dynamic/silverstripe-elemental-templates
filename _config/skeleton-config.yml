@@ -25,3 +25,8 @@ SilverStripe\CMS\Controllers\CMSMain:
 SilverStripe\CMS\Model\SiteTree:
   extensions:
     - Dynamic\ElementalTemplates\Extension\SiteTreeExtension
+
+# Template has ElementalAreasExtension, so elemental 6.2+ would offer it as a Move block target.
+# An empty list rules it out. The template editor's palette comes from Template::getAllowedTypes().
+Dynamic\ElementalTemplates\Models\Template:
+  allowed_elements: []
