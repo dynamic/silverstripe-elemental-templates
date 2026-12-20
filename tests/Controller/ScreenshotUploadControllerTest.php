@@ -9,6 +9,8 @@ use Psr\Log\LoggerInterface;
 use SilverStripe\Assets\AssetControlExtension;
 use SilverStripe\Assets\Dev\TestAssetStore;
 use SilverStripe\Assets\Image;
+use SilverStripe\CMS\Model\RedirectorPage;
+use SilverStripe\CMS\Model\SiteTree;
 use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\HTTPResponse;
 use SilverStripe\Core\Config\Config;
@@ -144,6 +146,38 @@ class ScreenshotUploadControllerTest extends FunctionalTest
 
         $this->assertTrue($this->existsOnStage(Image::class, $shared, Versioned::DRAFT));
         $this->assertTrue($this->existsOnStage(Image::class, $shared, Versioned::LIVE));
+    }
+
+    public function testScreenshotUsedByAPageIsKept()
+    {
+        $template = $this->makeTemplate();
+        $shared = $this->uploadImageID($template);
+        $this->publish($template);
+        $page = RedirectorPage::create();
+        $page->Title = 'Uses the screenshot';
+        $page->RedirectionType = 'File';
+        $page->LinkToFileID = $shared;
+        $page->write();
+
+        $this->uploadImageID($template);
+
+        $this->assertTrue($this->existsOnStage(Image::class, $shared, Versioned::DRAFT));
+        $this->assertTrue($this->existsOnStage(Image::class, $shared, Versioned::LIVE));
+    }
+
+    public function testScreenshotLinkedFromHtmlContentIsKept()
+    {
+        $template = $this->makeTemplate();
+        $shared = $this->uploadImageID($template);
+        $page = SiteTree::create();
+        $page->Title = 'Links the screenshot';
+        $page->Content = '<p>[image src="/assets/shared.png" id="' . $shared . '"]</p>';
+        $page->write();
+        $this->assertSame(1, Image::get()->byID($shared)->BackLinkTrackingCount());
+
+        $this->uploadImageID($template);
+
+        $this->assertTrue($this->existsOnStage(Image::class, $shared, Versioned::DRAFT));
     }
 
     public function testInvalidImageKeepsThePreviousScreenshot()

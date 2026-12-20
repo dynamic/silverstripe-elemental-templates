@@ -4,11 +4,13 @@ namespace Dynamic\ElementalTemplates\Controller;
 
 use Dynamic\ElementalTemplates\Models\Template;
 use Psr\Log\LoggerInterface;
+use SilverStripe\Assets\Folder;
 use SilverStripe\Assets\Image;
 use SilverStripe\Control\Controller;
 use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\HTTPResponse;
 use SilverStripe\Core\Injector\Injector;
+use SilverStripe\ORM\DataObject;
 use SilverStripe\Security\Member;
 use SilverStripe\Security\Security;
 use SilverStripe\Security\SecurityToken;
@@ -144,9 +146,10 @@ class ScreenshotUploadController extends Controller
     /**
      * Archive the screenshot that was just replaced, on both stages.
      *
-     * Leaves alone any image outside the screenshot folder (an editor chose it) and any
-     * image another template still uses on Draft or Live. This template's own Live version is
-     * not checked: it shows no thumbnail until the template is published again.
+     * Leaves alone any image outside the screenshot folder (an editor chose it), any image
+     * another template still uses on Draft or Live, and any image something else uses
+     * (see isUsedOutsideTemplates()). This template's own Live version is not checked: it shows
+     * no thumbnail until the template is published again.
      *
      * The new screenshot is already saved at this point, so a failure here is logged rather
      * than reported as a failed upload.
@@ -177,6 +180,10 @@ class ScreenshotUploadController extends Controller
                 }
             }
 
+            if ($this->isUsedOutsideTemplates($image)) {
+                return;
+            }
+
             $image->doArchive();
         } catch (\Throwable $e) {
             Injector::inst()->get(LoggerInterface::class)->warning(
@@ -184,6 +191,62 @@ class ScreenshotUploadController extends Controller
                 ['exception' => $e]
             );
         }
+    }
+
+    /**
+     * Whether a record other than a template uses the image.
+     *
+     * Draft: DataObject::findAllRelatedData(), the lookup behind the CMS "Used on" table. It
+     * covers has_one and many_many relations to the image and HTML links recorded by file link
+     * tracking. Live: the records that own the image on Live, from RecursivePublishable::findOwners().
+     *
+     * Templates are checked by the caller, and the image's own folder and owning member are not uses.
+     *
+     * @param Image $image
+     * @return bool
+     */
+    private function isUsedOutsideTemplates(Image $image): bool
+    {
+        foreach ($image->findAllRelatedData() as $record) {
+            if ($this->isUse($record, $image)) {
+                return true;
+            }
+        }
+
+        return Versioned::withVersionedMode(function () use ($image): bool {
+            Versioned::set_stage(Versioned::LIVE);
+            $liveImage = Image::get()->byID($image->ID);
+            if (!$liveImage) {
+                return false;
+            }
+            foreach ($liveImage->findOwners() as $record) {
+                if ($this->isUse($record, $liveImage)) {
+                    return true;
+                }
+            }
+
+            return false;
+        });
+    }
+
+    /**
+     * @param DataObject $record
+     * @param Image $image
+     * @return bool
+     */
+    private function isUse(DataObject $record, Image $image): bool
+    {
+        if ($record instanceof Template) {
+            return false;
+        }
+        if ($record instanceof Folder && (int) $record->ID === (int) $image->ParentID) {
+            return false;
+        }
+        if ($record instanceof Member && (int) $record->ID === (int) $image->OwnerID) {
+            return false;
+        }
+
+        return true;
     }
 
     /**
