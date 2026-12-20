@@ -32,8 +32,6 @@ parameters:
         - '#Method .+::findOrCreateElementalArea\(\) should return .+ but returns SilverStripe\\ORM\\DataObject#'
         # PHPDoc @var above method has no effect
         - '#PHPDoc tag @var above a method has no effect#'
-        # PHPDoc contains unknown class for extension owner type hints
-        - '#PHPDoc tag @property .+ contains unknown class SilverStripe\\CMS\\Controllers\\CMSPageAddController#'
         # TemplatePickerField::getTemplates return type vs parent (ArrayList is a subtype of array-like)
         - '#Return type \(SilverStripe\\Model\\List\\ArrayList\) of method .+::getTemplates\(\) should be compatible with return type \(array\) of method .+::getTemplates\(\)#'
         # Methods added by BaseElementDataExtension to BaseElement via extension

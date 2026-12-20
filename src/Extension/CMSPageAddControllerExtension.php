@@ -18,7 +18,7 @@ use Dynamic\ElementalTemplates\Service\TemplateApplicator;
 /**
  * Class \Dynamic\ElementalTemplates\Extension\CMSPageAddControllerExtension
  *
- * @property \SilverStripe\CMS\Controllers\CMSPageAddController|\Dynamic\ElementalTemplates\Extension\CMSPageAddControllerExtension $owner
+ * @property \SilverStripe\CMS\Forms\CMSMainAddForm|\SilverStripe\CMS\Controllers\CMSMain|\Dynamic\ElementalTemplates\Extension\CMSPageAddControllerExtension $owner
  */
 class CMSPageAddControllerExtension extends Extension
 {
