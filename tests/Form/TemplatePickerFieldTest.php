@@ -35,13 +35,13 @@ class TemplatePickerFieldTest extends SapphireTest
         $field = TemplatePickerField::create('ApplyTemplateID', 'Select template', SamplePage::class);
         $titles = $field->getTemplates()->column('Title');
 
-        // Exact class, an ancestor class, and untyped templates all apply.
+        // The page's own class, an ancestor class, and untyped templates are listed.
         $this->assertContains('Exact', $titles);
         $this->assertContains('Ancestor', $titles);
         $this->assertContains('Universal', $titles);
 
-        // A descendant/unrelated page type must not leak in.
-        $this->assertNotContains('Descendant', $titles);
+        // So is a template typed for a descendant class.
+        $this->assertContains('Descendant', $titles);
     }
 
     public function testUntypedTemplateAppearsForAnyPageType()
@@ -53,7 +53,29 @@ class TemplatePickerFieldTest extends SapphireTest
         $titles = $field->getTemplates()->column('Title');
 
         $this->assertContains('Universal', $titles);
-        $this->assertNotContains('OtherTyped', $titles);
+        $this->assertContains('OtherTyped', $titles);
+    }
+
+    public function testTemplateTypedForAnotherPageTypeIsOffered()
+    {
+        $template = $this->makeTemplate('OtherTyped', SamplePageTwo::class);
+
+        $field = TemplatePickerField::create('ApplyTemplateID', 'Select template', SamplePage::class);
+
+        $this->assertSame(['OtherTyped'], $field->getTemplates()->column('Title'));
+
+        $html = (string) $field->Field();
+        $this->assertStringContainsString(sprintf('data-template-id="%d"', $template->ID), $html);
+        $this->assertStringNotContainsString('No templates available', $html);
+    }
+
+    public function testPageTypeFilterAccessorsKeepTheirValue()
+    {
+        $field = TemplatePickerField::create('ApplyTemplateID', 'Select template', SamplePage::class);
+        $this->assertSame(SamplePage::class, $field->getPageTypeFilter());
+
+        $this->assertSame($field, $field->setPageTypeFilter(SamplePageTwo::class));
+        $this->assertSame(SamplePageTwo::class, $field->getPageTypeFilter());
     }
 
     public function testNoPageTypeFilterReturnsAllTemplates()
@@ -129,7 +151,7 @@ class TemplatePickerFieldTest extends SapphireTest
 
     public function testEmptyStateHelpLinkIsWellFormed()
     {
-        // A page type with no matching templates renders the empty state, whose help
+        // With no templates at all the field renders the empty state, whose help
         // link points at the Element Templates admin. The URL must keep the slash
         // between the admin root and the section (issue #64).
         $field = TemplatePickerField::create('ApplyTemplateID', 'Select template', SamplePage::class);

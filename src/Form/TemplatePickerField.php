@@ -6,7 +6,6 @@ use DNADesign\Elemental\Models\BaseElement;
 use Dynamic\ElementalTemplates\Models\Template;
 use SilverStripe\Admin\AdminRootController;
 use SilverStripe\Control\Controller;
-use SilverStripe\Core\ClassInfo;
 use SilverStripe\Forms\FormField;
 use SilverStripe\Model\List\ArrayList;
 use SilverStripe\Model\ArrayData;
@@ -28,7 +27,7 @@ class TemplatePickerField extends FormField
     protected $templates = [];
 
     /**
-     * @var string|null Filter templates by page type
+     * @var string|null Page type the field was given. Does not filter the templates.
      */
     protected $pageTypeFilter = null;
 
@@ -40,7 +39,8 @@ class TemplatePickerField extends FormField
     /**
      * @param string $name Field name
      * @param string|null $title Field title
-     * @param string|null $pageTypeFilter Filter templates to specific page type
+     * @param string|null $pageTypeFilter Stored for getPageTypeFilter(). Does not filter the templates:
+     *                                    getTemplates() lists every template.
      */
     public function __construct(string $name, ?string $title = null, ?string $pageTypeFilter = null)
     {
@@ -49,7 +49,8 @@ class TemplatePickerField extends FormField
     }
 
     /**
-     * Set the page type filter for templates
+     * Set the value returned by getPageTypeFilter(). It does not filter the templates:
+     * getTemplates() lists every template, whatever its PageType.
      *
      * @param string|null $pageType
      * @return $this
@@ -61,7 +62,8 @@ class TemplatePickerField extends FormField
     }
 
     /**
-     * Get the page type filter
+     * Get the page type given to the constructor or setPageTypeFilter(). It does not filter
+     * the templates.
      *
      * @return string|null
      */
@@ -112,9 +114,10 @@ class TemplatePickerField extends FormField
     }
 
     /**
-     * Get templates as an ArrayList for use in templates. Memoised because a
-     * single render calls this from getGroupedTemplates() and hasTemplates(),
-     * and each pass runs a query plus per-template image scaling.
+     * Get every template, whatever its PageType, as an ArrayList for use in
+     * templates. Memoised because a single render calls this from
+     * getGroupedTemplates() and hasTemplates(), and each pass runs a query
+     * plus per-template image scaling.
      *
      * @return ArrayList
      */
@@ -128,24 +131,6 @@ class TemplatePickerField extends FormField
         // Eager load the layout image and count every template's blocks in one query below,
         // so the picker costs a fixed number of queries instead of about three per template.
         $templates = Template::get()->eagerLoad('LayoutImage');
-
-        // Filter by page type if set. A template matches when its PageType is the
-        // current class or any ancestor of it (a template tagged "Page" applies to a
-        // "BlockPage" too), or when it has no PageType at all (untyped = applies to
-        // any page type). Filtering in PHP keeps the NULL/blank handling explicit —
-        // a `filter('PageType', ...)` query would silently exclude untyped templates.
-        if ($this->pageTypeFilter) {
-            $ancestry = array_map('strtolower', array_values(ClassInfo::ancestry($this->pageTypeFilter)));
-            $matched = ArrayList::create();
-            foreach ($templates as $template) {
-                $pageType = $template->PageType;
-                $isUniversal = ($pageType === null || $pageType === '');
-                if ($isUniversal || in_array(strtolower($pageType), $ancestry, true)) {
-                    $matched->push($template);
-                }
-            }
-            $templates = $matched;
-        }
 
         $elementCounts = $this->getElementCounts($templates);
 

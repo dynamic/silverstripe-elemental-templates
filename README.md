@@ -35,7 +35,8 @@ Run `dev/build` to apply database changes.
   - a visual, category-grouped **"Apply Template to Page"** picker on a page's Content tab
     (with preview thumbnails).
 - **Template Creation from Pages**: Generate templates from existing pages, including their Elemental blocks.
-- **Universal templates**: A template with no Page Type applies to any elemental page type.
+- **Templates for any page type**: Both pickers list every template, whatever its Page Type, and a
+  template can be applied to any elemental page.
 - **Configurable Defaults**: Populate Elemental blocks with default values defined in YAML configuration.
 
 ## Template Categories
@@ -67,8 +68,9 @@ flat list with no headings.
 3. Fill in the template details:
    - **Title**: Name of the template.
    - **Category**: Optional grouping used by the pickers.
-   - **Page Type**: The page type this template is compatible with. Leave empty for a universal
-     template that applies to any elemental page type.
+   - **Page Type**: Optional. Sets which Elemental blocks can be added to the template, and the page
+     type used to preview it; when empty, both use the base `Page`. It does not limit which pages the
+     template can be applied to.
    - **Elements**: Add Elemental blocks to the template.
 4. Save the template. Use **Capture Preview Image** to generate a thumbnail for the pickers.
 
