@@ -68,9 +68,10 @@ flat list with no headings.
 3. Fill in the template details:
    - **Title**: Name of the template.
    - **Category**: Optional grouping used by the pickers.
-   - **Page Type**: Optional. Sets which Elemental blocks can be added to the template, and the page
-     type used to preview it; when empty, both use the base `Page`. It does not limit which pages the
-     template can be applied to.
+   - **Page Type**: Optional, and read-only once the template is saved. Sets which Elemental blocks can
+     be added to the template, and the page type used to preview it. When empty, both use the base
+     `Page`, so choose a page type if `Page` itself has no elemental area. It does not limit which pages
+     the template can be applied to.
    - **Elements**: Add Elemental blocks to the template.
 4. Save the template. Use **Capture Preview Image** to generate a thumbnail for the pickers.
 

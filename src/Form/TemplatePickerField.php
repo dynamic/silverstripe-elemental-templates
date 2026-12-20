@@ -130,7 +130,8 @@ class TemplatePickerField extends FormField
         $list = ArrayList::create();
         // Eager load the layout image and count every template's blocks in one query below,
         // so the picker costs a fixed number of queries instead of about three per template.
-        $templates = Template::get()->eagerLoad('LayoutImage');
+        // toArray() because the list is looped twice and a DataList queries again on each loop.
+        $templates = Template::get()->eagerLoad('LayoutImage')->toArray();
 
         $elementCounts = $this->getElementCounts($templates);
 

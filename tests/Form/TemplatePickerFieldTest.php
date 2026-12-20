@@ -6,6 +6,7 @@ use DNADesign\Elemental\Models\ElementalArea;
 use DNADesign\Elemental\Models\ElementContent;
 use Dynamic\ElementalTemplates\Form\TemplatePickerField;
 use Dynamic\ElementalTemplates\Models\Template;
+use Dynamic\ElementalTemplates\Tests\TestOnly\AltAreaSamplePage;
 use Dynamic\ElementalTemplates\Tests\TestOnly\SamplePage;
 use Dynamic\ElementalTemplates\Tests\TestOnly\SamplePageTwo;
 use SilverStripe\Dev\SapphireTest;
@@ -48,12 +49,15 @@ class TemplatePickerFieldTest extends SapphireTest
     {
         $this->makeTemplate('Universal', null);
         $this->makeTemplate('OtherTyped', SamplePageTwo::class);
+        // Neither an ancestor nor a descendant of SamplePage.
+        $this->makeTemplate('Unrelated', AltAreaSamplePage::class);
 
         $field = TemplatePickerField::create('ApplyTemplateID', 'Select template', SamplePage::class);
         $titles = $field->getTemplates()->column('Title');
 
         $this->assertContains('Universal', $titles);
         $this->assertContains('OtherTyped', $titles);
+        $this->assertContains('Unrelated', $titles);
     }
 
     public function testTemplateTypedForAnotherPageTypeIsOffered()
@@ -83,7 +87,7 @@ class TemplatePickerFieldTest extends SapphireTest
         $this->makeTemplate('Typed', SamplePageTwo::class);
         $this->makeTemplate('Untyped', null);
 
-        // No page-type filter set: every template should be returned regardless of PageType.
+        // The page type argument is optional; every template is listed without it too.
         $field = TemplatePickerField::create('ApplyTemplateID', 'Select template');
         $titles = $field->getTemplates()->column('Title');
 
