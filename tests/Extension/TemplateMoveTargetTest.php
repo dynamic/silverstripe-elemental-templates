@@ -38,7 +38,7 @@ class TemplateMoveTargetTest extends SapphireTest
     {
         parent::setUp();
 
-        // Elemental only creates a record's areas on the draft stage, which is what the CMS uses.
+        // Current elemental only creates a record's areas on the draft stage (6.0.0 does on any stage).
         Versioned::set_stage(Versioned::DRAFT);
 
         // The type lists depend on canCreate(), and elemental 6.2+ caches them per process.
