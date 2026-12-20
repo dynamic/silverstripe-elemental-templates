@@ -145,8 +145,11 @@ class ScreenshotUploadController extends Controller
      * Archive the screenshot that was just replaced, on both stages.
      *
      * Leaves alone any image outside the screenshot folder (an editor chose it) and any
-     * image another template still uses on Draft or Live. The new screenshot is already
-     * saved at this point, so a failure here is logged rather than reported as a failed upload.
+     * image another template still uses on Draft or Live. This template's own Live version is
+     * not checked: it shows no thumbnail until the template is published again.
+     *
+     * The new screenshot is already saved at this point, so a failure here is logged rather
+     * than reported as a failed upload.
      *
      * @param int $imageID
      * @param Template $template
@@ -175,7 +178,7 @@ class ScreenshotUploadController extends Controller
             }
 
             $image->doArchive();
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Injector::inst()->get(LoggerInterface::class)->warning(
                 'Could not archive replaced template screenshot #' . $imageID . ': ' . $e->getMessage(),
                 ['exception' => $e]
@@ -257,24 +260,12 @@ class ScreenshotUploadController extends Controller
         // Use uniqid for better filename uniqueness than time()
         $filename = 'template-preview-' . $template->ID . '-' . uniqid() . '.' . $imageData['extension'];
 
-        // Create a unique temp file path using the system API to avoid race conditions
-        $tempPath = tempnam(TEMP_PATH, 'screenshot_');
+        // Create new image (always create new to avoid issues with existing)
+        $image = Image::create();
+        $image->setFromString($imageData['data'], self::SCREENSHOT_FOLDER . '/' . $filename);
+        $image->write();
 
-        try {
-            file_put_contents($tempPath, $imageData['data']);
-
-            // Create new image (always create new to avoid issues with existing)
-            $image = Image::create();
-            $image->setFromLocalFile($tempPath, self::SCREENSHOT_FOLDER . '/' . $filename);
-            $image->write();
-
-            return $image;
-        } finally {
-            // Clean up temp file
-            if (file_exists($tempPath)) {
-                unlink($tempPath);
-            }
-        }
+        return $image;
     }
 
     /**

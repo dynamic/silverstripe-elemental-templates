@@ -2,12 +2,17 @@
 
 namespace Dynamic\ElementalTemplates\Tests\Controller;
 
+use Dynamic\ElementalTemplates\Controller\ScreenshotUploadController;
 use Dynamic\ElementalTemplates\Form\TemplatePickerField;
 use Dynamic\ElementalTemplates\Models\Template;
+use Psr\Log\LoggerInterface;
+use SilverStripe\Assets\AssetControlExtension;
 use SilverStripe\Assets\Dev\TestAssetStore;
 use SilverStripe\Assets\Image;
+use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\HTTPResponse;
 use SilverStripe\Core\Config\Config;
+use SilverStripe\Core\Injector\Injector;
 use SilverStripe\Dev\FunctionalTest;
 use SilverStripe\Security\SecurityToken;
 use SilverStripe\Versioned\Versioned;
@@ -54,6 +59,7 @@ class ScreenshotUploadControllerTest extends FunctionalTest
 
         $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
         $image = $this->draftLayoutImage($template);
+        $this->assertSame([400, 300], [$image->getWidth(), $image->getHeight()]);
         $this->assertStringStartsWith('Uploads/template-screenshots/', $image->getFilename());
         $this->assertFalse($this->existsOnStage(Template::class, $template->ID, Versioned::LIVE));
     }
@@ -151,6 +157,28 @@ class ScreenshotUploadControllerTest extends FunctionalTest
         $this->assertSame($first, (int) $this->draftLayoutImage($template)->ID);
     }
 
+    public function testFailedCleanupIsLoggedAndTheUploadStillSucceeds()
+    {
+        $template = $this->makeTemplate();
+        $first = $this->uploadImageID($template);
+
+        $failingExtension = new class extends AssetControlExtension {
+            protected function onBeforeArchive(): void
+            {
+                throw new \Error('Archive failed');
+            }
+        };
+        Injector::inst()->registerService($failingExtension, AssetControlExtension::class);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('warning')->with($this->stringContains('#' . $first));
+        Injector::inst()->registerService($logger, LoggerInterface::class);
+
+        $second = $this->uploadImageID($template);
+
+        $this->assertSame($second, (int) $this->draftLayoutImage($template)->ID);
+        $this->assertTrue($this->existsOnStage(Image::class, $first, Versioned::DRAFT));
+    }
+
     public function testLiveTemplateShowsPlaceholderUntilRepublished()
     {
         $template = $this->makeTemplate();
@@ -180,11 +208,49 @@ class ScreenshotUploadControllerTest extends FunctionalTest
 
     public function testReadingModeIsRestored()
     {
+        // Calls the controller directly: Director restores the reading mode after a test request,
+        // which would hide a leak.
         $template = $this->makeTemplate();
-        $before = Versioned::get_reading_mode();
+        $request = new HTTPRequest('POST', self::UPLOAD_URL, [], $this->uploadVars($template));
+        $request->setSession($this->session());
+        $controller = ScreenshotUploadController::create();
+        $controller->setRequest($request);
+        $controller->pushCurrent();
 
-        $this->upload($template);
-        $this->assertSame($before, Versioned::get_reading_mode());
+        try {
+            Versioned::withVersionedMode(function () use ($controller, $request): void {
+                Versioned::set_stage(Versioned::LIVE);
+                $before = Versioned::get_reading_mode();
+
+                $response = $controller->upload($request);
+
+                $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+                $this->assertSame($before, Versioned::get_reading_mode());
+            });
+        } finally {
+            $controller->popCurrent();
+        }
+    }
+
+    public function testMemberWithOnlyTheTemplateEditPermissionCanReplaceAScreenshot()
+    {
+        $this->logInWithPermission('ELEMENTAL_TEMPLATE_EDIT');
+        $template = $this->makeTemplate();
+        $first = $this->uploadImageID($template);
+
+        $this->uploadImageID($template);
+
+        $this->assertFalse($this->existsOnStage(Image::class, $first, Versioned::DRAFT));
+    }
+
+    public function testUnknownOrArchivedTemplateIsNotFound()
+    {
+        $template = $this->makeTemplate();
+        $template->doArchive();
+
+        $this->assertSame(404, $this->upload($template)->getStatusCode(), 'Archived');
+        $this->assertSame(404, $this->upload($template, ['templateID' => 99999])->getStatusCode(), 'Unknown');
+        $this->assertSame(0, Versioned::get_by_stage(Image::class, Versioned::DRAFT)->count());
     }
 
     public function testUploadIsRefusedWithoutAccess()
@@ -222,11 +288,19 @@ class ScreenshotUploadControllerTest extends FunctionalTest
      */
     private function upload(Template $template, array $overrides = []): HTTPResponse
     {
-        return $this->post(self::UPLOAD_URL, array_merge([
+        return $this->post(self::UPLOAD_URL, array_merge($this->uploadVars($template), $overrides));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function uploadVars(Template $template): array
+    {
+        return [
             'templateID' => $template->ID,
             'screenshot' => 'data:image/png;base64,' . base64_encode($this->png()),
             'SecurityID' => self::TOKEN,
-        ], $overrides));
+        ];
     }
 
     private function uploadImageID(Template $template): int
