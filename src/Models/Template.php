@@ -104,6 +104,7 @@ class Template extends DataObject implements PermissionProvider
      */
     private static array $owns = [
         'Elements',
+        'LayoutImage',
     ];
 
     /**
