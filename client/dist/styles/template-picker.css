@@ -57,10 +57,8 @@
     margin-top: 0;
 }
 
-/* The display rules below are !important, so hidden items need a more specific rule */
-.template-picker-field .template-picker__search-clear[hidden],
+/* The grid and cards set display with !important, so hiding them needs a more specific rule */
 .template-picker-field .template-picker__grid[hidden],
-.template-picker-field .template-picker__group-title[hidden],
 .template-picker-field .template-picker__card[hidden] {
     display: none !important;
 }

@@ -10,7 +10,7 @@ use SilverStripe\Core\ClassInfo;
 use SilverStripe\Forms\FormField;
 use SilverStripe\Model\List\ArrayList;
 use SilverStripe\Model\ArrayData;
-use SilverStripe\ORM\FieldType\DBString;
+use SilverStripe\ORM\FieldType\DBHTMLText;
 
 /**
  * A visual template picker field that displays templates as a grid of cards
@@ -187,10 +187,15 @@ class TemplatePickerField extends FormField
      */
     private function getSearchText(Template $template): string
     {
-        $description = $template->dbObject('Description');
+        // Plain() only separates paragraphs and line breaks, so keep other adjacent blocks apart too.
+        $description = preg_replace(
+            '#</(?:h[1-6]|li|dt|dd|td|th|div|blockquote|pre|figcaption)>#i',
+            '$0 ',
+            (string) $template->getField('Description')
+        );
         $lines = [
             (string) $template->Title,
-            $description instanceof DBString ? $description->Plain() : '',
+            DBHTMLText::create()->setValue($description)->Plain(),
         ];
 
         return trim(implode("\n", array_map(

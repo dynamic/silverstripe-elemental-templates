@@ -194,15 +194,16 @@ class TemplatePickerFieldTest extends SapphireTest
     public function testCardSearchTextIsTheTitleAndFullPlainDescription()
     {
         $template = $this->makeTemplate('Hero  Banner', null);
-        $template->Description = '<p>' . str_repeat('filler ', 30) . '</p><p>Fish &amp; <em>chips</em></p>';
+        $template->Description = '<p>' . str_repeat('filler ', 30) . '</p><h3>Fish</h3><ul><li>&amp;&nbsp;<em>chips</em></li><li>peas</li></ul>';
         $template->write();
 
         $card = $this->queryOne($this->renderField(), '//label[@data-template-id]');
 
         // Past the 120 characters the card displays, with markup and entities resolved.
+        $this->assertStringContainsString('filler', $card->textContent);
         $this->assertStringNotContainsString('chips', $card->textContent);
         $this->assertSame(
-            "Hero Banner\n" . str_repeat('filler ', 30) . 'Fish & chips',
+            "Hero Banner\n" . str_repeat('filler ', 30) . 'Fish & chips peas',
             $card->getAttribute('data-search-text')
         );
     }
@@ -228,6 +229,7 @@ class TemplatePickerFieldTest extends SapphireTest
 
         $card = $this->queryOne($this->renderField(), '//label[@data-template-id]');
 
+        $this->assertTrue($card->hasAttribute('data-search-text'));
         $this->assertSame('', $card->getAttribute('data-search-text'));
     }
 

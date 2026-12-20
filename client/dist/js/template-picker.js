@@ -24,7 +24,7 @@
                 this.setupKeyboardNavigation();
                 // Update apply button state
                 this.updateApplyButtonState();
-                // Apply any search text the browser restored
+                // Sync the list with the search input's current value
                 this.applySearch();
             },
 
@@ -133,7 +133,12 @@
                         message += ' Your selected template does not match but is still shown.';
                     }
                 }
-                this.find('.template-picker__search-status').text(message);
+
+                // Rewriting the same text could make a screen reader announce it again
+                var statusEl = this.find('.template-picker__search-status');
+                if (statusEl.text() !== message) {
+                    statusEl.text(message);
+                }
             },
 
             /**
