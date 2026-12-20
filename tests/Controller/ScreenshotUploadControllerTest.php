@@ -165,6 +165,27 @@ class ScreenshotUploadControllerTest extends FunctionalTest
         $this->assertTrue($this->existsOnStage(Image::class, $shared, Versioned::LIVE));
     }
 
+    public function testScreenshotStillLinkedByAPublishedPageIsKept()
+    {
+        // RedirectorPage does not own LinkToFile, so only its Live version refers to the image.
+        $template = $this->makeTemplate();
+        $shared = $this->uploadImageID($template);
+        $this->publish($template);
+        $page = RedirectorPage::create();
+        $page->Title = 'Published link to the screenshot';
+        $page->RedirectionType = 'File';
+        $page->LinkToFileID = $shared;
+        $page->write();
+        $page->publishSingle();
+        $page->LinkToFileID = 0;
+        $page->write();
+
+        $this->uploadImageID($template);
+
+        $this->assertTrue($this->existsOnStage(Image::class, $shared, Versioned::DRAFT));
+        $this->assertTrue($this->existsOnStage(Image::class, $shared, Versioned::LIVE));
+    }
+
     public function testScreenshotLinkedFromHtmlContentIsKept()
     {
         $template = $this->makeTemplate();

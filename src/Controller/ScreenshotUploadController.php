@@ -9,6 +9,8 @@ use SilverStripe\Assets\Image;
 use SilverStripe\Control\Controller;
 use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\HTTPResponse;
+use SilverStripe\Core\ClassInfo;
+use SilverStripe\Core\Config\Config;
 use SilverStripe\Core\Injector\Injector;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\Security\Member;
@@ -198,7 +200,12 @@ class ScreenshotUploadController extends Controller
      *
      * Draft: DataObject::findAllRelatedData(), the lookup behind the CMS "Used on" table. It
      * covers has_one and many_many relations to the image and HTML links recorded by file link
-     * tracking. Live: the records that own the image on Live, from RecursivePublishable::findOwners().
+     * tracking. That method is marked @internal in the framework, though the CMS relies on it.
+     *
+     * Live: the records that own the image on Live (RecursivePublishable::findOwners()), and
+     * every versioned record whose Live version points at it through a has_one, polymorphic
+     * ones included (see isUsedByLiveHasOne()). HTML links that exist only in a published
+     * version are not seen: file link tracking is not versioned and follows the draft.
      *
      * Templates are checked by the caller, and the image's own folder and owning member are not uses.
      *
@@ -225,8 +232,55 @@ class ScreenshotUploadController extends Controller
                 }
             }
 
-            return false;
+            return $this->isUsedByLiveHasOne($liveImage);
         });
+    }
+
+    /**
+     * Whether the Live version of a versioned record other than a template points at the image
+     * through a has_one. Ownership is not required: a published page can link a file it does not
+     * own, after its draft has moved on to another one.
+     *
+     * @param Image $image
+     * @return bool
+     */
+    private function isUsedByLiveHasOne(Image $image): bool
+    {
+        $schema = DataObject::getSchema();
+        $imageClasses = array_values(ClassInfo::ancestry($image->ClassName));
+
+        foreach (ClassInfo::subclassesFor(DataObject::class, false) as $class) {
+            if (is_a($class, Template::class, true) || !$class::has_extension(Versioned::class)) {
+                continue;
+            }
+            if (!$class::singleton()->hasStages()) {
+                continue;
+            }
+
+            // Relations declared on this class only: a query on it covers its subclasses.
+            $hasOnes = (array) Config::inst()->get($class, 'has_one', Config::UNINHERITED);
+            foreach (array_keys($hasOnes) as $relation) {
+                $component = $schema->hasOneComponent($class, $relation);
+                $polymorphic = $component === DataObject::class;
+                if (!$polymorphic && !is_a($image, (string) $component)) {
+                    continue;
+                }
+                $table = $schema->tableForField($class, $relation . 'ID');
+                if (!$table || !ClassInfo::hasTable($table . '_' . Versioned::LIVE)) {
+                    continue;
+                }
+
+                $list = Versioned::get_by_stage($class, Versioned::LIVE)->filter($relation . 'ID', $image->ID);
+                if ($polymorphic) {
+                    $list = $list->filter($relation . 'Class', $imageClasses);
+                }
+                if ($list->exists()) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
