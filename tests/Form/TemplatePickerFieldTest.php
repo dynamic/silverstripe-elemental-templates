@@ -6,6 +6,7 @@ use DNADesign\Elemental\Models\ElementalArea;
 use DNADesign\Elemental\Models\ElementContent;
 use Dynamic\ElementalTemplates\Form\TemplatePickerField;
 use Dynamic\ElementalTemplates\Models\Template;
+use Dynamic\ElementalTemplates\Tests\TestOnly\AltAreaSamplePage;
 use Dynamic\ElementalTemplates\Tests\TestOnly\SamplePage;
 use Dynamic\ElementalTemplates\Tests\TestOnly\SamplePageTwo;
 use SilverStripe\Dev\SapphireTest;
@@ -35,25 +36,50 @@ class TemplatePickerFieldTest extends SapphireTest
         $field = TemplatePickerField::create('ApplyTemplateID', 'Select template', SamplePage::class);
         $titles = $field->getTemplates()->column('Title');
 
-        // Exact class, an ancestor class, and untyped templates all apply.
+        // The page's own class, an ancestor class, and untyped templates are listed.
         $this->assertContains('Exact', $titles);
         $this->assertContains('Ancestor', $titles);
         $this->assertContains('Universal', $titles);
 
-        // A descendant/unrelated page type must not leak in.
-        $this->assertNotContains('Descendant', $titles);
+        // So is a template typed for a descendant class.
+        $this->assertContains('Descendant', $titles);
     }
 
     public function testUntypedTemplateAppearsForAnyPageType()
     {
         $this->makeTemplate('Universal', null);
         $this->makeTemplate('OtherTyped', SamplePageTwo::class);
+        // Neither an ancestor nor a descendant of SamplePage.
+        $this->makeTemplate('Unrelated', AltAreaSamplePage::class);
 
         $field = TemplatePickerField::create('ApplyTemplateID', 'Select template', SamplePage::class);
         $titles = $field->getTemplates()->column('Title');
 
         $this->assertContains('Universal', $titles);
-        $this->assertNotContains('OtherTyped', $titles);
+        $this->assertContains('OtherTyped', $titles);
+        $this->assertContains('Unrelated', $titles);
+    }
+
+    public function testTemplateTypedForAnotherPageTypeIsOffered()
+    {
+        $template = $this->makeTemplate('OtherTyped', SamplePageTwo::class);
+
+        $field = TemplatePickerField::create('ApplyTemplateID', 'Select template', SamplePage::class);
+
+        $this->assertSame(['OtherTyped'], $field->getTemplates()->column('Title'));
+
+        $html = (string) $field->Field();
+        $this->assertStringContainsString(sprintf('data-template-id="%d"', $template->ID), $html);
+        $this->assertStringNotContainsString('No templates available', $html);
+    }
+
+    public function testPageTypeFilterAccessorsKeepTheirValue()
+    {
+        $field = TemplatePickerField::create('ApplyTemplateID', 'Select template', SamplePage::class);
+        $this->assertSame(SamplePage::class, $field->getPageTypeFilter());
+
+        $this->assertSame($field, $field->setPageTypeFilter(SamplePageTwo::class));
+        $this->assertSame(SamplePageTwo::class, $field->getPageTypeFilter());
     }
 
     public function testNoPageTypeFilterReturnsAllTemplates()
@@ -61,7 +87,7 @@ class TemplatePickerFieldTest extends SapphireTest
         $this->makeTemplate('Typed', SamplePageTwo::class);
         $this->makeTemplate('Untyped', null);
 
-        // No page-type filter set: every template should be returned regardless of PageType.
+        // The page type argument is optional; every template is listed without it too.
         $field = TemplatePickerField::create('ApplyTemplateID', 'Select template');
         $titles = $field->getTemplates()->column('Title');
 
@@ -129,7 +155,7 @@ class TemplatePickerFieldTest extends SapphireTest
 
     public function testEmptyStateHelpLinkIsWellFormed()
     {
-        // A page type with no matching templates renders the empty state, whose help
+        // With no templates at all the field renders the empty state, whose help
         // link points at the Element Templates admin. The URL must keep the slash
         // between the admin root and the section (issue #64).
         $field = TemplatePickerField::create('ApplyTemplateID', 'Select template', SamplePage::class);
